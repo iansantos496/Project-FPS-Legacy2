@@ -4,7 +4,7 @@ Mod de otimização para Minecraft Java **1.21.11**, Fabric e Java 21. O projeto
 
 ## Estado do projeto
 
-**Fase 0.5.0-dev — Core + Diagnostics + Scheduler + Cache + Visibility Telemetry + World Render Profiling.**
+**Fase 0.6.0-dev — Core + Diagnostics + Scheduler + Cache + Visibility + World Render Profiling + Chunk Pipeline Diagnostics.**
 
 Implementado:
 
@@ -12,39 +12,47 @@ Implementado:
 - Task Scheduler limitado, com worker conservador, fila limitada, prioridades, cancelamento e métricas.
 - Cache LRU limitado e cache assíncrono com deduplicação de trabalhos e invalidação por geração.
 - Telemetria opt-in das respostas vanilla de `Frustum.isVisible(Box)`.
-- Perfil opt-in de tempos das fases do WorldRenderer: render total, extração geral, preparação de estados de entidades e blocos com entidade, submissão de comandos e passagens de desenho.
-- Janela limitada a 1.200 quadros para tempos de renderização.
-- Testes JUnit para cache, telemetria de frustum e agregação/limite do perfil de renderização.
+- Perfil opt-in das fases do WorldRenderer.
+- Telemetria do pipeline nativo de chunks: despacho de rebuild, envio de tarefa, agendamento, fila de prioridade/proximidade, execução CPU de mesh de chunk, ordenação translúcida e processamento da fila de upload.
+- Leitura sob demanda dos contadores nativos do ChunkBuilder: tarefas programadas, seções aguardando upload e buffers livres.
+- Métricas de chunk agregadas com contadores thread-safe, pois parte do trabalho é executada em workers vanilla.
+- Testes JUnit de agregação, desativação, reset e concorrência da telemetria de chunks.
 
-**Importante:** o perfil mede tempo de parede/CPU no cliente, não tempo de execução da GPU. A telemetria não altera o comportamento de renderização. Ainda não foi implementado culling próprio nem qualquer supressão de elementos vanilla.
+**Importante:** esta fase mede o pipeline vanilla de chunks; ainda não substitui nem reordena a agenda interna do Minecraft. Os workers vanilla continuam responsáveis por executar os rebuilds. Nenhuma otimização invasiva foi habilitada e nenhum ganho de FPS é alegado.
 
 ## Comandos
 
-- `/fpslegacy status` — mostra métricas gerais, Scheduler, visibilidade e perfil do renderizador.
-- `/fpslegacy reset` — limpa as amostras dos diagnósticos.
-- `/fpslegacy scheduler status` — mostra detalhes do Scheduler.
+- `/fpslegacy status` — mostra métricas gerais, Scheduler, visibilidade, perfil do renderizador e pipeline de chunks.
+- `/fpslegacy reset` — limpa as amostras de todos os módulos de diagnóstico.
+- `/fpslegacy scheduler status` — mostra detalhes do Scheduler do mod.
 - `/fpslegacy visibility on|off|status|reset` — controla a telemetria vanilla de frustum.
-- `/fpslegacy render on` — ativa o perfil de tempos do renderizador.
-- `/fpslegacy render off` — desativa o perfil.
-- `/fpslegacy render status` — mostra as métricas por fase.
-- `/fpslegacy render reset` — limpa o histórico de renderização.
+- `/fpslegacy render on|off|status|reset` — controla o perfil de tempos do WorldRenderer.
+- `/fpslegacy chunks on|off|status|reset` — controla o perfil do pipeline de chunks.
 - `/fpslegacy help` — mostra os comandos disponíveis.
 
-O perfil de renderização fica desativado por padrão. Quando ativo, usa temporizadores de parede em métodos do WorldRenderer e eventos de renderização do Fabric. As medições incluem a sobrecarga mínima das chamadas de temporização e não são equivalentes a GPU timer queries.
+A telemetria do pipeline de chunks fica ativa por padrão. Os contadores são agregados desde o último reset; as filas e buffers são consultados no momento do relatório. As medições são tempo de parede/CPU, não tempo de GPU.
 
-## Interpretação do perfil
+## Interpretação do pipeline de chunks
+
+- **Pedido de rebuild de section:** duração do encaminhamento de um pedido de reconstrução.
+- **Envio de tarefa:** duração do envio da tarefa para a estrutura interna do ChunkBuilder.
+- **Agendamento interno:** duração da rotina vanilla que despacha tarefas disponíveis.
+- **Entrada/retirada da fila:** custo de inserir e retirar tarefas da fila de chunks, incluindo a seleção vanilla por proximidade.
+- **Construção CPU do mesh:** tempo síncrono gasto no corpo de `RebuildTask.run`; mede a parte CPU que acontece antes de o método devolver seu `CompletableFuture`.
+- **Ordenação translúcida:** tempo síncrono gasto no corpo de `SortTask.run`.
+- **Processamento da fila de upload:** duração do método vanilla `ChunkBuilder.upload`. Não é uma medição de execução da GPU; pode incluir chamadas/esperas do driver no lado do cliente.
+
+Média e máximo são acumulados desde o último reset. Uma chamada executada em worker thread é agregada com as demais; o resultado não representa um quadro específico. A fila é uma fotografia instantânea e pode mudar logo após a leitura.
+
+## Perfil do WorldRenderer
 
 - **WorldRenderer.render:** duração total do método de renderização do mundo observada pelo cliente.
 - **Extração do mundo:** do início de WorldRenderer.render até o evento Fabric END_EXTRACTION.
-- **Preparação de estados de entidades:** tempo do método vanilla que extrai estados de renderização das entidades.
-- **Preparação de estados de blocos com entidade:** tempo do método vanilla que extrai estados de renderização dos block entities.
-- **Preparação de comandos:** tempo de preparação/submissão dos comandos de renderização de entidades e block entities.
-- **Passe de desenho entidades + blocos com entidade:** intervalo entre os eventos BEFORE_ENTITIES e AFTER_ENTITIES do Fabric.
-- **Passe principal do mundo:** intervalo entre START_MAIN e END_MAIN do Fabric.
+- **Preparação de estados:** tempo dos métodos vanilla que extraem estados de entidades e block entities.
+- **Preparação de comandos:** tempo da preparação/submissão de comandos de renderização.
+- **Passes de desenho:** intervalos delimitados pelos eventos de renderização do Fabric.
 
-A média é calculada entre quadros ativos daquela fase; P95 e máximo também são calculados apenas entre esses quadros. Fases sem chamada em um quadro não entram no denominador da média ativa. As fases podem se sobrepor ou estar contidas umas nas outras; não some seus tempos como se fossem categorias mutuamente exclusivas.
-
-Os eventos de renderização são pontos de observação da API Fabric; renderizadores de terceiros podem reorganizar ou combinar passes. As métricas devem ser interpretadas como intervalos observados neste ambiente, não como medições universais.
+A média é calculada entre quadros ativos daquela fase; P95 e máximo também são calculados apenas entre esses quadros. Fases podem se sobrepor ou estar contidas umas nas outras; não some seus tempos como se fossem categorias mutuamente exclusivas. Esses valores são tempos de parede/CPU no cliente, não GPU timer queries.
 
 ## Regras obrigatórias para tarefas paralelas e cache
 
@@ -52,13 +60,11 @@ Tarefas em segundo plano devem receber apenas dados imutáveis capturados em uma
 
 As chaves de cache devem representar todos os dados que influenciam o resultado, incluindo a geração da sessão/mundo e revisões dos dados relevantes. Os valores armazenados devem ser compactos e imutáveis. A capacidade limita a quantidade de entradas, não estima bytes ocupados por cada objeto.
 
-Prioridades ordenam apenas as tarefas do próprio mod; não preemptam nem substituem a agenda interna do Minecraft. O limite de fila controla tarefas aguardando execução, não as tarefas já em andamento.
+Prioridades ordenam apenas as tarefas do próprio mod; não preemptam nem substituem a agenda interna do Minecraft. O limite de fila do Scheduler do mod controla tarefas aguardando execução, não as tarefas já em andamento.
 
-## Métricas e interpretação
+## Métricas e interpretação geral
 
 O tempo de quadro é a duração de parede entre a entrada e a saída do método principal de renderização do cliente. Ele representa o tempo do ciclo observado pelo cliente, não uma medição isolada de uso da GPU. Em configurações com llvmpipe, a renderização por software também consome CPU, portanto o tempo observado pode refletir a concorrência entre o jogo e o renderizador por software.
-
-A janela de renderização e as janelas de tick armazenam no máximo 1.200 amostras cada. A coleta de memória/CPU ocorre apenas quando o relatório é solicitado.
 
 `1% Low` é o inverso da média do frametime dos 1% quadros mais lentos. Com poucas amostras, esse indicador pode variar bastante. P95 e P99 são percentis de frametime; valores menores são melhores.
 
@@ -84,4 +90,5 @@ O JAR remapeado fica em `build/libs/`.
 - Não exige Vulkan nem OpenGL 3.3+.
 - Não altera folhas, água, transparência, iluminação, partículas, entidades ou chunks.
 - Não realiza chamadas OpenGL em threads secundárias.
-- Não afirma ganhos de FPS: o módulo desta fase mede o pipeline para direcionar futuras otimizações.
+- Não substitui os mecanismos nativos de chunk scheduling do Minecraft.
+- Não afirma ganhos de FPS: esta fase fornece métricas para orientar futuras otimizações do pipeline.

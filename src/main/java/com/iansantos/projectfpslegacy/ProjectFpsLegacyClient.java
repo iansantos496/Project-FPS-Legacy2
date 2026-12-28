@@ -1,5 +1,6 @@
 package com.iansantos.projectfpslegacy;
 
+import com.iansantos.projectfpslegacy.diagnostics.ChunkPipelineDiagnostics;
 import com.iansantos.projectfpslegacy.diagnostics.DiagnosticsService;
 import com.iansantos.projectfpslegacy.diagnostics.WorldRenderDiagnostics;
 import com.iansantos.projectfpslegacy.diagnostics.WorldRenderDiagnostics.Phase;
@@ -46,7 +47,7 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> SCHEDULER.close());
 
         registerCommands();
-        LOGGER.info("Project FPS Legacy {} inicializado. Diagnósticos de renderização disponíveis.", "0.5.0-dev");
+        LOGGER.info("Project FPS Legacy {} inicializado. Diagnósticos de pipeline de chunks ativos.", "0.6.0-dev");
     }
 
     private static void registerWorldRenderProfilingEvents() {
@@ -81,6 +82,7 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
                             DiagnosticsService.INSTANCE.reset();
                             VisibilityDiagnostics.INSTANCE.reset();
                             WorldRenderDiagnostics.INSTANCE.reset();
+                            ChunkPipelineDiagnostics.INSTANCE.reset();
                             context.getSource().sendFeedback(Text.literal("[Project FPS Legacy] Amostras zeradas."));
                             return 1;
                         }))
@@ -153,12 +155,43 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
                                     ));
                                     return 1;
                                 })))
+                        .then(ClientCommandManager.literal("chunks")
+                                .executes(context -> {
+                                    sendChunkPipelineStatus(context.getSource()::sendFeedback);
+                                    return 1;
+                                })
+                                .then(ClientCommandManager.literal("status").executes(context -> {
+                                    sendChunkPipelineStatus(context.getSource()::sendFeedback);
+                                    return 1;
+                                }))
+                                .then(ClientCommandManager.literal("on").executes(context -> {
+                                    ChunkPipelineDiagnostics.INSTANCE.setEnabled(true);
+                                    context.getSource().sendFeedback(Text.literal(
+                                            "[Project FPS Legacy] Telemetria do pipeline de chunks ativada."
+                                    ));
+                                    return 1;
+                                }))
+                                .then(ClientCommandManager.literal("off").executes(context -> {
+                                    ChunkPipelineDiagnostics.INSTANCE.setEnabled(false);
+                                    context.getSource().sendFeedback(Text.literal(
+                                            "[Project FPS Legacy] Telemetria do pipeline de chunks desativada."
+                                    ));
+                                    return 1;
+                                }))
+                                .then(ClientCommandManager.literal("reset").executes(context -> {
+                                    ChunkPipelineDiagnostics.INSTANCE.reset();
+                                    context.getSource().sendFeedback(Text.literal(
+                                            "[Project FPS Legacy] Contadores do pipeline de chunks zerados."
+                                    ));
+                                    return 1;
+                                })))
                         .then(ClientCommandManager.literal("help").executes(context -> {
                             context.getSource().sendFeedback(Text.literal("/fpslegacy status — métricas gerais"));
                             context.getSource().sendFeedback(Text.literal("/fpslegacy reset — zera as amostras"));
                             context.getSource().sendFeedback(Text.literal("/fpslegacy scheduler status — mostra o Scheduler"));
                             context.getSource().sendFeedback(Text.literal("/fpslegacy visibility on|off|status|reset — telemetria de frustum"));
                             context.getSource().sendFeedback(Text.literal("/fpslegacy render on|off|status|reset — perfil de tempos do renderizador"));
+                            context.getSource().sendFeedback(Text.literal("/fpslegacy chunks on|off|status|reset — pipeline de chunks"));
                             context.getSource().sendFeedback(Text.literal("/fpslegacy help — mostra os comandos disponíveis"));
                             return 1;
                         }))));
@@ -200,6 +233,7 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
         sendSchedulerStatus(feedback);
         sendVisibilityStatus(feedback);
         sendWorldRenderStatus(feedback);
+        sendChunkPipelineStatus(feedback);
     }
 
     private static void sendSchedulerStatus(java.util.function.Consumer<Text> feedback) {
@@ -264,4 +298,37 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
         }
         feedback.accept(Text.literal("§7Tempos de CPU/parede no cliente; não são medições de tempo de GPU."));
     }
+
+    private static void sendChunkPipelineStatus(java.util.function.Consumer<Text> feedback) {
+        ChunkPipelineDiagnostics diagnostics = ChunkPipelineDiagnostics.INSTANCE;
+        ChunkPipelineDiagnostics.Snapshot snapshot = diagnostics.snapshot();
+        feedback.accept(Text.literal("§6[Project FPS Legacy] Pipeline de chunks"));
+        if (!snapshot.enabled()) {
+            feedback.accept(Text.literal("§7Telemetria desativada. Use /fpslegacy chunks on para ativar."));
+            return;
+        }
+
+        ChunkPipelineDiagnostics.QueueSnapshot queue = diagnostics.queueSnapshot();
+        if (!queue.available()) {
+            feedback.accept(Text.literal("§7ChunkBuilder indisponível (entre em um mundo para consultar as filas)."));
+        } else {
+            feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
+                    "§fFila de tarefas: %d | Aguardando upload: %d | Buffers livres: %d",
+                    queue.scheduledTasks(), queue.chunksWaitingForUpload(), queue.freeBufferCount())));
+            feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
+                    "§fChunks na estrutura: %.0f | Chunks concluídos: %d",
+                    queue.builtChunkCount(), queue.completedChunkCount())));
+        }
+
+        for (var metric : snapshot.phases()) {
+            if (metric.calls() == 0L) {
+                continue;
+            }
+            feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
+                    "§f%s: %d chamadas | média %.3f ms | máximo %.3f ms",
+                    metric.phase().displayName(), metric.calls(), metric.averageMs(), metric.maximumMs())));
+        }
+        feedback.accept(Text.literal("§7Tempos CPU/parede por thread; upload não é medição de execução da GPU."));
+    }
+
 }

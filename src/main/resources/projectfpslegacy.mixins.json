@@ -6,7 +6,11 @@
   "client": [
     "MinecraftClientMixin",
     "FrustumMixin",
-    "WorldRendererMixin"
+    "WorldRendererMixin",
+    "ChunkBuilderMixin",
+    "ChunkRenderTaskSchedulerMixin",
+    "ChunkRebuildTaskMixin",
+    "ChunkSortTaskMixin"
   ],
   "injectors": {
     "defaultRequire": 1
