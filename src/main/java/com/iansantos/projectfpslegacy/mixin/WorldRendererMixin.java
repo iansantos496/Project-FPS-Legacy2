@@ -1,6 +1,7 @@
 package com.iansantos.projectfpslegacy.mixin;
 
 import com.iansantos.projectfpslegacy.diagnostics.WorldRenderDiagnostics;
+import com.iansantos.projectfpslegacy.visibility.FrameFrustumCache;
 import com.iansantos.projectfpslegacy.diagnostics.WorldRenderDiagnostics.Phase;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.Frustum;
@@ -45,6 +46,7 @@ public abstract class WorldRendererMixin {
             boolean renderSky,
             CallbackInfo callbackInfo
     ) {
+        FrameFrustumCache.INSTANCE.beginWorldRender();
         WorldRenderDiagnostics diagnostics = WorldRenderDiagnostics.INSTANCE;
         projectfpslegacy$worldRenderStart = diagnostics.startMethod();
         diagnostics.beginInterval(Phase.WORLD_EXTRACTION);
@@ -67,6 +69,7 @@ public abstract class WorldRendererMixin {
             boolean renderSky,
             CallbackInfo callbackInfo
     ) {
+        FrameFrustumCache.INSTANCE.endWorldRender();
         WorldRenderDiagnostics.INSTANCE.endMethod(Phase.WORLD_RENDER_TOTAL, projectfpslegacy$worldRenderStart);
         projectfpslegacy$worldRenderStart = 0L;
     }

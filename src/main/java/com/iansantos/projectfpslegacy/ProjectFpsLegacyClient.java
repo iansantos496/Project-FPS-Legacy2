@@ -9,6 +9,7 @@ import com.iansantos.projectfpslegacy.diagnostics.WorldRenderDiagnostics.PhaseMe
 import com.iansantos.projectfpslegacy.scheduler.LegacyTaskScheduler;
 import com.iansantos.projectfpslegacy.ui.LegacyDiagnosticsHud;
 import com.iansantos.projectfpslegacy.scheduler.SchedulerSnapshot;
+import com.iansantos.projectfpslegacy.visibility.FrameFrustumCache;
 import com.iansantos.projectfpslegacy.visibility.VisibilityDiagnostics;
 import com.iansantos.projectfpslegacy.visibility.VisibilityMetrics;
 import net.fabricmc.api.ClientModInitializer;
@@ -132,6 +133,36 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
                                     ));
                                     return 1;
                                 })))
+                        .then(ClientCommandManager.literal("visibility-cache")
+                                .executes(context -> {
+                                    sendFrustumCacheStatus(context.getSource()::sendFeedback);
+                                    return 1;
+                                })
+                                .then(ClientCommandManager.literal("status").executes(context -> {
+                                    sendFrustumCacheStatus(context.getSource()::sendFeedback);
+                                    return 1;
+                                }))
+                                .then(ClientCommandManager.literal("on").executes(context -> {
+                                    FrameFrustumCache.INSTANCE.setEnabled(true);
+                                    context.getSource().sendFeedback(Text.literal(
+                                            "[Project FPS Legacy] Cache experimental de frustum ativado."
+                                    ));
+                                    return 1;
+                                }))
+                                .then(ClientCommandManager.literal("off").executes(context -> {
+                                    FrameFrustumCache.INSTANCE.setEnabled(false);
+                                    context.getSource().sendFeedback(Text.literal(
+                                            "[Project FPS Legacy] Cache experimental de frustum desativado."
+                                    ));
+                                    return 1;
+                                }))
+                                .then(ClientCommandManager.literal("reset").executes(context -> {
+                                    FrameFrustumCache.INSTANCE.reset();
+                                    context.getSource().sendFeedback(Text.literal(
+                                            "[Project FPS Legacy] Estatísticas do cache de frustum zeradas."
+                                    ));
+                                    return 1;
+                                })))
                         .then(ClientCommandManager.literal("render")
                                 .executes(context -> {
                                     sendWorldRenderStatus(context.getSource()::sendFeedback);
@@ -220,6 +251,7 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
                             context.getSource().sendFeedback(Text.literal("/fpslegacy reset — zera as amostras"));
                             context.getSource().sendFeedback(Text.literal("/fpslegacy scheduler status — mostra o Scheduler"));
                             context.getSource().sendFeedback(Text.literal("/fpslegacy visibility on|off|status|reset — telemetria de frustum"));
+                            context.getSource().sendFeedback(Text.literal("/fpslegacy visibility-cache on|off|status|reset — cache experimental de decisões do frustum"));
                             context.getSource().sendFeedback(Text.literal("/fpslegacy render on|off|status|reset — perfil de tempos do renderizador"));
                             context.getSource().sendFeedback(Text.literal("/fpslegacy chunks on|off|status|reset — pipeline de chunks"));
                             context.getSource().sendFeedback(Text.literal("/fpslegacy chunks adaptive on|off|status — controle adaptativo de despacho"));
@@ -263,6 +295,7 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
         feedback.accept(Text.literal("§7Janela: até 1.200 quadros/ticks. CPU/heap são amostrados ao gerar o relatório."));
         sendSchedulerStatus(feedback);
         sendVisibilityStatus(feedback);
+        sendFrustumCacheStatus(feedback);
         sendWorldRenderStatus(feedback);
         sendChunkPipelineStatus(feedback);
     }
@@ -405,6 +438,23 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
                 state.deferredDispatches())));
         feedback.accept(Text.literal("§7Não cancela nem reordena chunks; preserva tarefas na fila vanilla."));
         feedback.accept(Text.literal("§7Não cancela nem reordena chunks; apenas adia novos despachos até haver capacidade."));
+    }
+
+
+    private static void sendFrustumCacheStatus(java.util.function.Consumer<Text> feedback) {
+        var snapshot = FrameFrustumCache.INSTANCE.snapshot();
+        feedback.accept(Text.literal("§6[Project FPS Legacy] Cache experimental de frustum"));
+        if (!snapshot.enabled()) {
+            feedback.accept(Text.literal("§7Desativado por padrão; use /fpslegacy visibility-cache on para avaliar."));
+            return;
+        }
+        feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
+                "§fAcertos: %d | Falhas: %d | Taxa de acerto: %.2f%%",
+                snapshot.hits(), snapshot.misses(), snapshot.hitRatePercent())));
+        feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
+                "§fColisões: %d | Invalidações: %d | Entradas: %d/%d",
+                snapshot.collisions(), snapshot.invalidations(), snapshot.entries(), 256)));
+        feedback.accept(Text.literal("§7Somente pares Frustum+Box idênticos no mesmo WorldRenderer.render; invalida ao mover o frustum."));
     }
 
 }

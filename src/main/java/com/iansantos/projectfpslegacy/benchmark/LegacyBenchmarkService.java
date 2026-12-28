@@ -268,6 +268,14 @@ public final class LegacyBenchmarkService {
                 writeMetric(writer, "visibility_total_culled", Long.toString(visibility.totalCulled()));
                 writeMetric(writer, "visibility_culling_rate_percent", format(visibility.cullingRatePercent()));
 
+                var frustumCache = telemetry.frustumCache();
+                writeMetric(writer, "frustum_cache_enabled", Boolean.toString(frustumCache.enabled()));
+                writeMetric(writer, "frustum_cache_hits", Long.toString(frustumCache.hits()));
+                writeMetric(writer, "frustum_cache_misses", Long.toString(frustumCache.misses()));
+                writeMetric(writer, "frustum_cache_hit_rate_percent", format(frustumCache.hitRatePercent()));
+                writeMetric(writer, "frustum_cache_collisions", Long.toString(frustumCache.collisions()));
+                writeMetric(writer, "frustum_cache_invalidations", Long.toString(frustumCache.invalidations()));
+
                 var queue = telemetry.chunkQueue();
                 writeMetric(writer, "chunk_queue_available", Boolean.toString(queue.available()));
                 writeMetric(writer, "chunk_tasks_scheduled_at_end", Integer.toString(queue.scheduledTasks()));

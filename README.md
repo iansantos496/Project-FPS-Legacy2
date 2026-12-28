@@ -4,7 +4,7 @@ Mod de otimização para Minecraft Java **1.21.11**, Fabric e Java 21. O projeto
 
 ## Estado do projeto
 
-**Fase 1.2.0-dev — Core + Diagnostics + Scheduler + Cache + Visibility + Adaptive Chunk Dispatch + HUD + Detailed CSV Benchmark.**
+**Fase 1.3.0-dev — Core + Diagnostics + Scheduler + Cache + Experimental Frame-Local Frustum Decision Cache + Adaptive Chunk Dispatch + HUD + Detailed CSV Benchmark.**
 
 Implementado:
 
@@ -12,6 +12,7 @@ Implementado:
 - Task Scheduler limitado, com worker conservador, fila limitada, prioridades, cancelamento e métricas.
 - Cache LRU limitado e cache assíncrono com deduplicação de trabalhos e invalidação por geração.
 - Telemetria opt-in das respostas vanilla de `Frustum.isVisible(Box)`.
+- Cache experimental de decisões do frustum, opt-in e desativado por padrão. Só reutiliza resultados para a mesma instância de `Frustum` e a mesma instância imutável de `Box` dentro da mesma chamada de `WorldRenderer.render`; invalida entradas quando a posição ou a projeção do frustum muda.
 - Perfil opt-in das fases do WorldRenderer.
 - Telemetria do pipeline nativo de chunks: despacho de rebuild, envio de tarefa, agendamento, fila de prioridade/proximidade, execução CPU de mesh de chunk, ordenação translúcida e processamento da fila de upload.
 - Leitura sob demanda dos contadores nativos do ChunkBuilder: tarefas programadas, seções aguardando upload, buffers livres, quantidade de chunks e estatísticas do ExecutorService vanilla (threads ativas/existentes, máximo/paralelismo e tarefas na fila quando disponíveis).
@@ -41,13 +42,14 @@ Para comparar execuções, mantenha o mesmo mundo, posição, distância de rend
 - `/fpslegacy reset` — limpa as amostras de todos os módulos de diagnóstico.
 - `/fpslegacy scheduler status` — mostra detalhes do Scheduler do mod.
 - `/fpslegacy visibility on|off|status|reset` — controla a telemetria vanilla de frustum.
+- `/fpslegacy visibility-cache on|off|status|reset` — mede ou ativa/desativa o cache experimental de decisões do frustum.
 - `/fpslegacy render on|off|status|reset` — controla o perfil de tempos do WorldRenderer.
 - `/fpslegacy chunks on|off|status|reset` — controla o perfil do pipeline de chunks.
 - `/fpslegacy chunks adaptive status` — mostra o orçamento de despacho adaptativo.
 - `/fpslegacy chunks adaptive on|off` — ativa ou desativa o back-pressure adaptativo.
 - `/fpslegacy help` — mostra os comandos disponíveis.
 
-A telemetria do pipeline de chunks fica ativa por padrão. Os contadores são agregados desde o último reset; as filas e buffers são consultados no momento do relatório. As medições são tempo de parede/CPU, não tempo de GPU. O controle adaptativo fica **desativado por padrão** nesta versão. Ele só começa a aplicar back-pressure depois de ser ativado com `/fpslegacy chunks adaptive on`. Após ativado, usa histerese para reagir a frametime alto sustentado ou acúmulo de uploads com poucos buffers livres. Ele preserva a fila vanilla e não altera a quantidade de threads. Para reverter imediatamente à agenda vanilla, use `/fpslegacy chunks adaptive off`.
+A telemetria do pipeline de chunks fica ativa por padrão. Os contadores são agregados desde o último reset; as filas e buffers são consultados no momento do relatório. As medições são tempo de parede/CPU, não tempo de GPU. O controle adaptativo fica **desativado por padrão** nesta versão. Ele só começa a aplicar back-pressure depois de ser ativado com `/fpslegacy chunks adaptive on`. Após ativado, usa histerese para reagir a frametime alto sustentado ou acúmulo de uploads com poucos buffers livres. Ele preserva a fila vanilla e não altera a quantidade de threads. Para reverter imediatamente à agenda vanilla, use `/fpslegacy chunks adaptive off`. O cache experimental do frustum fica desativado por padrão; a taxa de acerto e o benchmark precisam demonstrar benefício antes de qualquer recomendação de uso contínuo.
 
 ## Interpretação do pipeline de chunks
 
