@@ -42,6 +42,9 @@ public final class FrameTimeRecorder {
 
         double averageNanos = totalNanos / size;
         double averageFps = NANOS_PER_SECOND / averageNanos;
+
+        // Sort first: 1% Low must use the slowest samples, not merely the latest ones.
+        Arrays.sort(ordered);
         int slowestCount = Math.max(1, (int) Math.ceil(size * 0.01));
         double slowestTotal = 0.0;
         for (int i = size - slowestCount; i < size; i++) {
@@ -49,7 +52,6 @@ public final class FrameTimeRecorder {
         }
         double onePercentLow = NANOS_PER_SECOND / (slowestTotal / slowestCount);
 
-        Arrays.sort(ordered);
         double p95Ms = percentile(ordered, 0.95) / 1_000_000.0;
         double p99Ms = percentile(ordered, 0.99) / 1_000_000.0;
 
