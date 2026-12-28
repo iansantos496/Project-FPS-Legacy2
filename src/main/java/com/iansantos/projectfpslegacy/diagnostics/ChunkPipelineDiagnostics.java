@@ -8,6 +8,9 @@ import net.minecraft.client.render.chunk.ChunkBuilder;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 
@@ -25,7 +28,12 @@ public final class ChunkPipelineDiagnostics {
     private final ThreadLocal<long[]> starts =
             ThreadLocal.withInitial(() -> new long[Phase.values().length]);
 
+    private final AdaptiveChunkDispatchController adaptiveController =
+            new AdaptiveChunkDispatchController();
+
     private volatile boolean enabled = true;
+    private volatile ExecutorService adaptiveExecutor;
+    private volatile ExecutorSnapshot latestExecutorSnapshot = ExecutorSnapshot.unavailable();
 
     public ChunkPipelineDiagnostics() {
         for (Phase phase : Phase.values()) {
@@ -62,6 +70,93 @@ public final class ChunkPipelineDiagnostics {
         this.enabled = enabled;
     }
 
+    /**
+     * Refreshes executor statistics from the client tick thread.
+     * The retained ExecutorService exposes thread-safe counters and lets the
+     * dequeue hook read current worker/queue pressure without touching Minecraft
+     * world or renderer objects from that hook.
+     */
+    public void updateAdaptiveController(MinecraftClient client) {
+        if (client == null || client.worldRenderer == null) {
+            adaptiveExecutor = null;
+            latestExecutorSnapshot = ExecutorSnapshot.unavailable();
+            adaptiveController.update(
+                    FrameTimeRecorder.INSTANCE.getSmoothedFrameTimeNanos(),
+                    latestExecutorSnapshot
+            );
+            return;
+        }
+
+        WorldRenderer renderer = client.worldRenderer;
+        ChunkBuilder builder = renderer.getChunkBuilder();
+        if (builder == null) {
+            adaptiveExecutor = null;
+            latestExecutorSnapshot = ExecutorSnapshot.unavailable();
+            adaptiveController.update(
+                    FrameTimeRecorder.INSTANCE.getSmoothedFrameTimeNanos(),
+                    latestExecutorSnapshot
+            );
+            return;
+        }
+
+        ExecutorService service = ((ChunkBuilderExecutorAccessor) (Object) builder)
+                .projectfpslegacy$getExecutor()
+                .service();
+
+        adaptiveExecutor = service;
+        latestExecutorSnapshot = ExecutorSnapshot.capture(service);
+        adaptiveController.update(
+                FrameTimeRecorder.INSTANCE.getSmoothedFrameTimeNanos(),
+                latestExecutorSnapshot
+        );
+    }
+
+    /**
+     * Called immediately before vanilla removes the nearest task from its queue.
+     * Only thread-safe ExecutorService counters are queried here.
+     */
+    public boolean shouldDeferTaskDispatch() {
+        if (!adaptiveController.isEnabled()) {
+            return false;
+        }
+
+        ExecutorService service = adaptiveExecutor;
+        if (service == null) {
+            return false;
+        }
+
+        int activeWorkers;
+        int queuedTasks;
+        int maximumWorkers;
+
+        if (service instanceof ThreadPoolExecutor pool) {
+            activeWorkers = pool.getActiveCount();
+            queuedTasks = pool.getQueue().size();
+            maximumWorkers = pool.getMaximumPoolSize();
+        } else if (service instanceof ForkJoinPool pool) {
+            activeWorkers = pool.getActiveThreadCount();
+            long queued = pool.getQueuedTaskCount();
+            queuedTasks = queued > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) queued;
+            maximumWorkers = pool.getParallelism();
+        } else {
+            return false;
+        }
+
+        if (adaptiveController.shouldDefer(activeWorkers, queuedTasks, maximumWorkers)) {
+            adaptiveController.recordDeferredDispatch();
+            return true;
+        }
+        return false;
+    }
+
+    public void setAdaptiveDispatchEnabled(boolean enabled) {
+        adaptiveController.setEnabled(enabled);
+    }
+
+    public AdaptiveChunkDispatchController.Snapshot adaptiveSnapshot() {
+        return adaptiveController.snapshot(latestExecutorSnapshot);
+    }
+
     /** Begin timing on the current thread. Pair with {@link #end(Phase)}. */
     public void begin(Phase phase) {
         long[] threadStarts = starts.get();
@@ -88,6 +183,7 @@ public final class ChunkPipelineDiagnostics {
             counter.reset();
         }
         java.util.Arrays.fill(starts.get(), 0L);
+        adaptiveController.resetDeferredDispatchCount();
     }
 
     public Snapshot snapshot() {

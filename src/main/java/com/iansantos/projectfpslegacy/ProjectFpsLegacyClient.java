@@ -35,6 +35,7 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
 
         ClientTickEvents.START_CLIENT_TICK.register(diagnostics::beginClientTick);
         ClientTickEvents.END_CLIENT_TICK.register(diagnostics::endClientTick);
+        ClientTickEvents.END_CLIENT_TICK.register(ChunkPipelineDiagnostics.INSTANCE::updateAdaptiveController);
 
         // These events fire for the integrated server. On a remote multiplayer server,
         // there is no local logical server and the report correctly displays N/D.
@@ -184,7 +185,30 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
                                             "[Project FPS Legacy] Contadores do pipeline de chunks zerados."
                                     ));
                                     return 1;
-                                })))
+                                }))
+                                .then(ClientCommandManager.literal("adaptive")
+                                        .executes(context -> {
+                                            sendAdaptiveChunkStatus(context.getSource()::sendFeedback);
+                                            return 1;
+                                        })
+                                        .then(ClientCommandManager.literal("status").executes(context -> {
+                                            sendAdaptiveChunkStatus(context.getSource()::sendFeedback);
+                                            return 1;
+                                        }))
+                                        .then(ClientCommandManager.literal("on").executes(context -> {
+                                            ChunkPipelineDiagnostics.INSTANCE.setAdaptiveDispatchEnabled(true);
+                                            context.getSource().sendFeedback(Text.literal(
+                                                    "[Project FPS Legacy] Controle adaptativo de chunks ativado."
+                                            ));
+                                            return 1;
+                                        }))
+                                        .then(ClientCommandManager.literal("off").executes(context -> {
+                                            ChunkPipelineDiagnostics.INSTANCE.setAdaptiveDispatchEnabled(false);
+                                            context.getSource().sendFeedback(Text.literal(
+                                                    "[Project FPS Legacy] Controle adaptativo desativado; concorrência vanilla liberada."
+                                            ));
+                                            return 1;
+                                        }))))
                         .then(ClientCommandManager.literal("help").executes(context -> {
                             context.getSource().sendFeedback(Text.literal("/fpslegacy status — métricas gerais"));
                             context.getSource().sendFeedback(Text.literal("/fpslegacy reset — zera as amostras"));
@@ -192,6 +216,7 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
                             context.getSource().sendFeedback(Text.literal("/fpslegacy visibility on|off|status|reset — telemetria de frustum"));
                             context.getSource().sendFeedback(Text.literal("/fpslegacy render on|off|status|reset — perfil de tempos do renderizador"));
                             context.getSource().sendFeedback(Text.literal("/fpslegacy chunks on|off|status|reset — pipeline de chunks"));
+                            context.getSource().sendFeedback(Text.literal("/fpslegacy chunks adaptive on|off|status — controle adaptativo de despacho"));
                             context.getSource().sendFeedback(Text.literal("/fpslegacy help — mostra os comandos disponíveis"));
                             return 1;
                         }))));
@@ -303,6 +328,7 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
         ChunkPipelineDiagnostics diagnostics = ChunkPipelineDiagnostics.INSTANCE;
         ChunkPipelineDiagnostics.Snapshot snapshot = diagnostics.snapshot();
         feedback.accept(Text.literal("§6[Project FPS Legacy] Pipeline de chunks"));
+        sendAdaptiveChunkStatus(feedback);
         if (!snapshot.enabled()) {
             feedback.accept(Text.literal("§7Telemetria desativada. Use /fpslegacy chunks on para ativar."));
             return;
@@ -346,6 +372,29 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
                     metric.phase().displayName(), metric.calls(), metric.averageMs(), metric.maximumMs())));
         }
         feedback.accept(Text.literal("§7Tempos CPU/parede por thread; upload não é medição de execução da GPU."));
+    }
+
+
+    private static void sendAdaptiveChunkStatus(java.util.function.Consumer<Text> feedback) {
+        var state = ChunkPipelineDiagnostics.INSTANCE.adaptiveSnapshot();
+        feedback.accept(Text.literal("§6[Project FPS Legacy] Controle adaptativo de chunks"));
+        if (!state.enabled()) {
+            feedback.accept(Text.literal("§7Desativado; o Minecraft usa a concorrência vanilla sem back-pressure."));
+            return;
+        }
+        if (!state.available()) {
+            feedback.accept(Text.literal("§7Aguardando executor vanilla de chunks com paralelismo conhecido."));
+            return;
+        }
+        feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
+                "§fWorkers-alvo: %d/%d | Ativos (última amostra): %d | Na fila do executor: %d",
+                state.targetConcurrentTasks(), state.maximumWorkers(),
+                state.activeWorkers(), state.queuedExecutorTasks())));
+        feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
+                "§fFrametime EMA: %.1f ms | Despachos adiados: %d | Pressão atual: %s",
+                state.smoothedFrameTimeMs(), state.deferredDispatches(),
+                state.holdingTasks() ? "sim" : "não")));
+        feedback.accept(Text.literal("§7Não cancela nem reordena chunks; apenas adia novos despachos até haver capacidade."));
     }
 
 }

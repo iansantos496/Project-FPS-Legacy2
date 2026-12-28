@@ -4,7 +4,7 @@ Mod de otimização para Minecraft Java **1.21.11**, Fabric e Java 21. O projeto
 
 ## Estado do projeto
 
-**Fase 0.7.0-dev — Core + Diagnostics + Scheduler + Cache + Visibility + World Render Profiling + Chunk Pipeline and Worker Executor Diagnostics.**
+**Fase 0.8.0-dev — Core + Diagnostics + Scheduler + Cache + Visibility + World Render Profiling + Adaptive Chunk Dispatch.**
 
 Implementado:
 
@@ -16,9 +16,10 @@ Implementado:
 - Telemetria do pipeline nativo de chunks: despacho de rebuild, envio de tarefa, agendamento, fila de prioridade/proximidade, execução CPU de mesh de chunk, ordenação translúcida e processamento da fila de upload.
 - Leitura sob demanda dos contadores nativos do ChunkBuilder: tarefas programadas, seções aguardando upload, buffers livres, quantidade de chunks e estatísticas do ExecutorService vanilla (threads ativas/existentes, máximo/paralelismo e tarefas na fila quando disponíveis).
 - Métricas de chunk agregadas com contadores thread-safe, pois parte do trabalho é executada em workers vanilla.
+- Controle adaptativo de despacho de tarefas de chunk, baseado em frametime suavizado e carga atual do executor vanilla.
 - Testes JUnit de agregação, desativação, reset e concorrência da telemetria de chunks.
 
-**Importante:** esta fase mede o pipeline vanilla de chunks; ainda não substitui nem reordena a agenda interna do Minecraft. Os workers vanilla continuam responsáveis por executar os rebuilds. Nenhuma otimização invasiva foi habilitada e nenhum ganho de FPS é alegado. O módulo também identifica a capacidade real do executor vanilla para fundamentar futuras decisões de concorrência, sem mudar o número de threads.
+**Importante:** o controle adaptativo não substitui o executor nem o agendador vanilla. Sob pressão sustentada, ele pode fazer `dequeueNearest` devolver `null` antes de retirar uma tarefa; a tarefa permanece na fila vanilla com sua prioridade original e será reconsiderada quando o agendador for chamado novamente. Nenhuma tarefa é cancelada ou descartada. O controle pode atrasar a atualização visual de chunks durante picos de carga e não garante aumento de FPS. Ele não muda a quantidade de threads do executor compartilhado.
 
 ## Comandos
 
@@ -28,9 +29,11 @@ Implementado:
 - `/fpslegacy visibility on|off|status|reset` — controla a telemetria vanilla de frustum.
 - `/fpslegacy render on|off|status|reset` — controla o perfil de tempos do WorldRenderer.
 - `/fpslegacy chunks on|off|status|reset` — controla o perfil do pipeline de chunks.
+- `/fpslegacy chunks adaptive status` — mostra o orçamento de despacho adaptativo.
+- `/fpslegacy chunks adaptive on|off` — ativa ou desativa o back-pressure adaptativo.
 - `/fpslegacy help` — mostra os comandos disponíveis.
 
-A telemetria do pipeline de chunks fica ativa por padrão. Os contadores são agregados desde o último reset; as filas e buffers são consultados no momento do relatório. As medições são tempo de parede/CPU, não tempo de GPU.
+A telemetria do pipeline de chunks fica ativa por padrão. Os contadores são agregados desde o último reset; as filas e buffers são consultados no momento do relatório. As medições são tempo de parede/CPU, não tempo de GPU. O controle adaptativo também fica ativo por padrão, mas só restringe novos despachos depois de vários ticks com frametime alto. Ele reserva pelo menos um worker quando há mais de um disponível, preserva a fila e recupera a concorrência total somente após um período sustentado de frametime baixo. O controle usa contadores aproximados do executor e não altera sua configuração.
 
 ## Interpretação do pipeline de chunks
 

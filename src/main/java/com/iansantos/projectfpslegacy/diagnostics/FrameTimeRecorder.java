@@ -14,6 +14,7 @@ public final class FrameTimeRecorder {
     private final long[] samples = new long[CAPACITY];
     private int nextIndex;
     private int size;
+    private volatile long smoothedFrameTimeNanos;
 
     private FrameTimeRecorder() {
     }
@@ -27,6 +28,17 @@ public final class FrameTimeRecorder {
         if (size < CAPACITY) {
             size++;
         }
+
+        // Exponential moving average (alpha = 1/8), published for read-only
+        // decisions made by the chunk scheduler. No allocation or locking.
+        long previous = smoothedFrameTimeNanos;
+        smoothedFrameTimeNanos = previous == 0L
+                ? durationNanos
+                : previous + ((durationNanos - previous) / 8L);
+    }
+
+    public long getSmoothedFrameTimeNanos() {
+        return smoothedFrameTimeNanos;
     }
 
     public FrameMetrics snapshot() {
@@ -69,6 +81,7 @@ public final class FrameTimeRecorder {
         Arrays.fill(samples, 0L);
         nextIndex = 0;
         size = 0;
+        smoothedFrameTimeNanos = 0L;
     }
 
     private long[] copyChronological() {

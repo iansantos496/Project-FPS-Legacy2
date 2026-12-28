@@ -37,13 +37,23 @@ public abstract class ChunkRenderTaskSchedulerMixin {
 
     @Inject(
             method = "dequeueNearest(Lnet/minecraft/util/math/Vec3d;)Lnet/minecraft/client/render/chunk/ChunkBuilder$BuiltChunk$Task;",
-            at = @At("HEAD")
+            at = @At("HEAD"),
+            cancellable = true
     )
     private void projectfpslegacy$beginQueueDequeue(
             Vec3d cameraPosition,
             CallbackInfoReturnable<ChunkBuilder.BuiltChunk.Task> callbackInfo
     ) {
-        ChunkPipelineDiagnostics.INSTANCE.begin(Phase.TASK_QUEUE_DEQUEUE);
+        ChunkPipelineDiagnostics diagnostics = ChunkPipelineDiagnostics.INSTANCE;
+        diagnostics.begin(Phase.TASK_QUEUE_DEQUEUE);
+
+        // Back-pressure only. Returning null leaves the vanilla scheduler's
+        // pending task and its priority order untouched; it is reconsidered
+        // the next time vanilla asks its queue for a task.
+        if (diagnostics.shouldDeferTaskDispatch()) {
+            diagnostics.end(Phase.TASK_QUEUE_DEQUEUE);
+            callbackInfo.setReturnValue(null);
+        }
     }
 
     @Inject(
