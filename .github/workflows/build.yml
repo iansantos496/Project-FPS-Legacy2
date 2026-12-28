@@ -3,7 +3,7 @@ name: Build Project FPS Legacy
 on:
   push:
     branches:
-      - main
+      - '**'
   pull_request:
   workflow_dispatch:
 
