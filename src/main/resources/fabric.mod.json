@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "projectfpslegacy",
+  "version": "${version}",
+  "name": "Project FPS Legacy",
+  "description": "Diagnostics and future performance optimizations for Minecraft 1.21.11 on constrained hardware.",
+  "authors": [
+    "Project FPS Legacy contributors"
+  ],
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.iansantos.projectfpslegacy.ProjectFpsLegacyClient"
+    ]
+  },
+  "mixins": [
+    "projectfpslegacy.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": ">=0.141.7"
+  }
+}
