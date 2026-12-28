@@ -23,12 +23,12 @@ Implementado:
 
 ## HUD de diagnóstico
 
-O HUD é opcional e fica oculto por padrão. Pressione **F8** para mostrar ou esconder o painel. A tecla pode ser alterada em Opções → Controles → Teclas → Project FPS Legacy. O painel mostra FPS médio, 1% Low, frametime, memória, CPU e estado do controle adaptativo de chunks. Um snapshot imutável é atualizado no máximo uma vez por segundo; a renderização do HUD usa largura fixa e não consulta MXBeans nem recalcula estatísticas a cada quadro.
+O HUD é opcional e fica oculto por padrão. Pressione **F7** para mostrar ou esconder o painel. A tecla pode ser alterada em Opções → Controles → Teclas → Project FPS Legacy. O painel mostra FPS médio, 1% Low, frametime, memória, CPU e estado do controle adaptativo de chunks. Um snapshot imutável é atualizado no máximo uma vez por segundo; a renderização do HUD usa largura fixa e não consulta MXBeans nem recalcula estatísticas a cada quadro.
 
 ## Comandos
 
 - `/fpslegacy status` — mostra métricas gerais, Scheduler, visibilidade, perfil do renderizador e pipeline de chunks.
-- **F8** — mostra/esconde o HUD de diagnóstico (reconfigurável nas opções de controles).
+- **F7** — mostra/esconde o HUD de diagnóstico (reconfigurável nas opções de controles).
 - `/fpslegacy reset` — limpa as amostras de todos os módulos de diagnóstico.
 - `/fpslegacy scheduler status` — mostra detalhes do Scheduler do mod.
 - `/fpslegacy visibility on|off|status|reset` — controla a telemetria vanilla de frustum.
@@ -38,7 +38,7 @@ O HUD é opcional e fica oculto por padrão. Pressione **F8** para mostrar ou es
 - `/fpslegacy chunks adaptive on|off` — ativa ou desativa o back-pressure adaptativo.
 - `/fpslegacy help` — mostra os comandos disponíveis.
 
-A telemetria do pipeline de chunks fica ativa por padrão. Os contadores são agregados desde o último reset; as filas e buffers são consultados no momento do relatório. As medições são tempo de parede/CPU, não tempo de GPU. O controle adaptativo também fica ativo por padrão, mas só restringe novos despachos depois de vários ticks com frametime alto. Ele reserva pelo menos um worker quando há mais de um disponível, preserva a fila e recupera a concorrência total somente após um período sustentado de frametime baixo. O controle usa contadores aproximados do executor e não altera sua configuração.
+A telemetria do pipeline de chunks fica ativa por padrão. Os contadores são agregados desde o último reset; as filas e buffers são consultados no momento do relatório. As medições são tempo de parede/CPU, não tempo de GPU. O controle adaptativo fica **desativado por padrão** nesta versão. Ele só começa a aplicar back-pressure depois de ser ativado com `/fpslegacy chunks adaptive on`. Após ativado, usa histerese para reagir a frametime alto sustentado ou acúmulo de uploads com poucos buffers livres. Ele preserva a fila vanilla e não altera a quantidade de threads. Para reverter imediatamente à agenda vanilla, use `/fpslegacy chunks adaptive off`.
 
 ## Interpretação do pipeline de chunks
 

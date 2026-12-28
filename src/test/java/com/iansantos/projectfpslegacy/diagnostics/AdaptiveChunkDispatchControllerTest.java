@@ -5,6 +5,24 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AdaptiveChunkDispatchControllerTest {
+    private static AdaptiveChunkDispatchController enabledController() {
+        AdaptiveChunkDispatchController controller = new AdaptiveChunkDispatchController();
+        controller.setEnabled(true);
+        return controller;
+    }
+
+    @Test
+    void controllerIsDisabledByDefaultAndDoesNotThrottleVanilla() {
+        AdaptiveChunkDispatchController controller = new AdaptiveChunkDispatchController();
+
+        for (int i = 0; i < 20; i++) {
+            controller.update(200_000_000L, executor(4, 0, 4), 8, 16, 0);
+        }
+
+        assertFalse(controller.isEnabled());
+        assertFalse(controller.shouldDefer(4, 0, 4));
+        assertEquals(4, controller.snapshot(executor(4, 0, 4)).targetConcurrentTasks());
+    }
     private static ExecutorSnapshot executor(int active, int queued, int maximum) {
         return new ExecutorSnapshot(
                 true,
@@ -20,7 +38,7 @@ class AdaptiveChunkDispatchControllerTest {
 
     @Test
     void appliesOneWorkerOfHeadroomAfterSustainedSlowFrames() {
-        AdaptiveChunkDispatchController controller = new AdaptiveChunkDispatchController();
+        AdaptiveChunkDispatchController controller = enabledController();
 
         for (int i = 0; i < 8; i++) {
             controller.update(100_000_000L, executor(0, 0, 4), 0, 0, 8);
@@ -35,7 +53,7 @@ class AdaptiveChunkDispatchControllerTest {
 
     @Test
     void severeSustainedPressureReducesTheTaskBudgetFurther() {
-        AdaptiveChunkDispatchController controller = new AdaptiveChunkDispatchController();
+        AdaptiveChunkDispatchController controller = enabledController();
 
         for (int i = 0; i < 4; i++) {
             controller.update(150_000_000L, executor(0, 0, 4), 0, 0, 8);
@@ -48,7 +66,7 @@ class AdaptiveChunkDispatchControllerTest {
 
     @Test
     void restoresFullConcurrencyOnlyAfterSustainedRecovery() {
-        AdaptiveChunkDispatchController controller = new AdaptiveChunkDispatchController();
+        AdaptiveChunkDispatchController controller = enabledController();
 
         for (int i = 0; i < 8; i++) {
             controller.update(100_000_000L, executor(0, 0, 4), 0, 0, 8);
@@ -66,7 +84,7 @@ class AdaptiveChunkDispatchControllerTest {
 
     @Test
     void disablingTheControllerImmediatelyRestoresVanillaConcurrency() {
-        AdaptiveChunkDispatchController controller = new AdaptiveChunkDispatchController();
+        AdaptiveChunkDispatchController controller = enabledController();
 
         for (int i = 0; i < 8; i++) {
             controller.update(100_000_000L, executor(0, 0, 4), 0, 0, 8);
@@ -80,7 +98,7 @@ class AdaptiveChunkDispatchControllerTest {
 
     @Test
     void unknownOrSingleWorkerExecutorsAreNeverThrottled() {
-        AdaptiveChunkDispatchController controller = new AdaptiveChunkDispatchController();
+        AdaptiveChunkDispatchController controller = enabledController();
 
         for (int i = 0; i < 20; i++) {
             controller.update(200_000_000L, executor(0, 0, 1), 0, 0, 8);
@@ -93,7 +111,7 @@ class AdaptiveChunkDispatchControllerTest {
 
     @Test
     void uploadBacklogAndLowFreeBufferCountActivateDispatchPressure() {
-        AdaptiveChunkDispatchController controller = new AdaptiveChunkDispatchController();
+        AdaptiveChunkDispatchController controller = enabledController();
 
         for (int i = 0; i < 3; i++) {
             controller.update(50_000_000L, executor(0, 0, 4), 6, 8, 1);
@@ -107,7 +125,7 @@ class AdaptiveChunkDispatchControllerTest {
 
     @Test
     void uploadPressureUsesHysteresisBeforeResumingDispatch() {
-        AdaptiveChunkDispatchController controller = new AdaptiveChunkDispatchController();
+        AdaptiveChunkDispatchController controller = enabledController();
 
         for (int i = 0; i < 4; i++) {
             controller.update(50_000_000L, executor(0, 0, 4), 6, 8, 1);

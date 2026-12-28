@@ -33,7 +33,7 @@ public final class LegacyDiagnosticsHud {
 
     private static volatile boolean visible;
     private static volatile LegacyHudSnapshot latestSnapshot =
-            new LegacyHudSnapshot(List.of("PROJECT FPS LEGACY", "Pressione F8 para exibir."));
+            new LegacyHudSnapshot(List.of("PROJECT FPS LEGACY", "Pressione F7 para exibir."));
     private static KeyBinding toggleKey;
     private static long lastRefreshNanos;
 
@@ -48,7 +48,7 @@ public final class LegacyDiagnosticsHud {
         toggleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.projectfpslegacy.toggle_hud",
                 InputUtil.Type.KEYSYM,
-                InputUtil.GLFW_KEY_F8,
+                InputUtil.GLFW_KEY_F7,
                 category
         ));
 

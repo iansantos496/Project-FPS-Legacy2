@@ -27,7 +27,7 @@ public final class AdaptiveChunkDispatchController {
     private final java.util.concurrent.atomic.LongAdder deferredDispatches =
             new java.util.concurrent.atomic.LongAdder();
 
-    private volatile boolean enabled = true;
+    private volatile boolean enabled = false;
     private volatile int targetConcurrentTasks = -1;
     private volatile int maximumWorkers = -1;
     private volatile long smoothedFrameTimeNanos;
