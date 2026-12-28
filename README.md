@@ -4,7 +4,7 @@ Mod de otimização para Minecraft Java **1.21.11**, Fabric e Java 21. O projeto
 
 ## Estado do projeto
 
-**Fase 0.9.0-dev — Core + Diagnostics + Scheduler + Cache + Visibility + World Render Profiling + Adaptive Chunk Dispatch.**
+**Fase 1.0.0-dev — Core + Diagnostics + Scheduler + Cache + Visibility + Adaptive Chunk Dispatch + Diagnostics HUD.**
 
 Implementado:
 
@@ -21,9 +21,14 @@ Implementado:
 
 **Importante:** o controle adaptativo não substitui o executor nem o agendador vanilla. Sob pressão sustentada, ele pode fazer `dequeueNearest` devolver `null` antes de retirar uma tarefa; a tarefa permanece na fila vanilla com sua prioridade original e será reconsiderada quando o agendador for chamado novamente. Nenhuma tarefa é cancelada ou descartada. O controle pode atrasar a atualização visual de chunks durante picos de carga e não garante aumento de FPS. Ele não muda a quantidade de threads do executor compartilhado.
 
+## HUD de diagnóstico
+
+O HUD é opcional e fica oculto por padrão. Pressione **F8** para mostrar ou esconder o painel. A tecla pode ser alterada em Opções → Controles → Teclas → Project FPS Legacy. O painel mostra FPS médio, 1% Low, frametime, memória, CPU e estado do controle adaptativo de chunks. Um snapshot imutável é atualizado no máximo uma vez por segundo; a renderização do HUD usa largura fixa e não consulta MXBeans nem recalcula estatísticas a cada quadro.
+
 ## Comandos
 
 - `/fpslegacy status` — mostra métricas gerais, Scheduler, visibilidade, perfil do renderizador e pipeline de chunks.
+- **F8** — mostra/esconde o HUD de diagnóstico (reconfigurável nas opções de controles).
 - `/fpslegacy reset` — limpa as amostras de todos os módulos de diagnóstico.
 - `/fpslegacy scheduler status` — mostra detalhes do Scheduler do mod.
 - `/fpslegacy visibility on|off|status|reset` — controla a telemetria vanilla de frustum.

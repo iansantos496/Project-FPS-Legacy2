@@ -6,6 +6,7 @@ import com.iansantos.projectfpslegacy.diagnostics.WorldRenderDiagnostics;
 import com.iansantos.projectfpslegacy.diagnostics.WorldRenderDiagnostics.Phase;
 import com.iansantos.projectfpslegacy.diagnostics.WorldRenderDiagnostics.PhaseMetrics;
 import com.iansantos.projectfpslegacy.scheduler.LegacyTaskScheduler;
+import com.iansantos.projectfpslegacy.ui.LegacyDiagnosticsHud;
 import com.iansantos.projectfpslegacy.scheduler.SchedulerSnapshot;
 import com.iansantos.projectfpslegacy.visibility.VisibilityDiagnostics;
 import com.iansantos.projectfpslegacy.visibility.VisibilityMetrics;
@@ -43,6 +44,7 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(diagnostics::endIntegratedServerTick);
 
         registerWorldRenderProfilingEvents();
+        LegacyDiagnosticsHud.register();
 
         // Stop the daemon worker cleanly when the client begins to shut down.
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> SCHEDULER.close());
