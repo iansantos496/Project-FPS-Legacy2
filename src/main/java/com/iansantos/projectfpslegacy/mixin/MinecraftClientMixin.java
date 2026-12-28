@@ -1,6 +1,7 @@
 package com.iansantos.projectfpslegacy.mixin;
 
 import com.iansantos.projectfpslegacy.diagnostics.FrameTimeRecorder;
+import com.iansantos.projectfpslegacy.diagnostics.WorldRenderDiagnostics;
 import com.iansantos.projectfpslegacy.visibility.VisibilityDiagnostics;
 import net.minecraft.client.MinecraftClient;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,6 +19,7 @@ public abstract class MinecraftClientMixin {
     private void projectfpslegacy$beginRenderCycle(boolean tick, CallbackInfo callbackInfo) {
         projectfpslegacy$frameStartNanos = System.nanoTime();
         VisibilityDiagnostics.INSTANCE.beginFrame();
+        WorldRenderDiagnostics.INSTANCE.beginFrame();
     }
 
     @Inject(method = "render(Z)V", at = @At("RETURN"))
@@ -28,5 +30,6 @@ public abstract class MinecraftClientMixin {
             FrameTimeRecorder.INSTANCE.record(System.nanoTime() - start);
         }
         VisibilityDiagnostics.INSTANCE.endFrame();
+        WorldRenderDiagnostics.INSTANCE.endFrame();
     }
 }

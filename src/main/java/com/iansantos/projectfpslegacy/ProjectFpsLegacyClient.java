@@ -1,6 +1,9 @@
 package com.iansantos.projectfpslegacy;
 
 import com.iansantos.projectfpslegacy.diagnostics.DiagnosticsService;
+import com.iansantos.projectfpslegacy.diagnostics.WorldRenderDiagnostics;
+import com.iansantos.projectfpslegacy.diagnostics.WorldRenderDiagnostics.Phase;
+import com.iansantos.projectfpslegacy.diagnostics.WorldRenderDiagnostics.PhaseMetrics;
 import com.iansantos.projectfpslegacy.scheduler.LegacyTaskScheduler;
 import com.iansantos.projectfpslegacy.scheduler.SchedulerSnapshot;
 import com.iansantos.projectfpslegacy.visibility.VisibilityDiagnostics;
@@ -10,6 +13,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.text.Text;
@@ -36,11 +40,30 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
         ServerTickEvents.START_SERVER_TICK.register(diagnostics::beginIntegratedServerTick);
         ServerTickEvents.END_SERVER_TICK.register(diagnostics::endIntegratedServerTick);
 
+        registerWorldRenderProfilingEvents();
+
         // Stop the daemon worker cleanly when the client begins to shut down.
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> SCHEDULER.close());
 
         registerCommands();
-        LOGGER.info("Project FPS Legacy {} inicializado. Diagnósticos e Scheduler ativos.", "0.4.0-dev");
+        LOGGER.info("Project FPS Legacy {} inicializado. Diagnósticos de renderização disponíveis.", "0.5.0-dev");
+    }
+
+    private static void registerWorldRenderProfilingEvents() {
+        // The API defines these boundaries around the extraction and drawing phases.
+        // No world state is read or modified by these callbacks.
+        WorldRenderEvents.END_EXTRACTION.register(context ->
+                WorldRenderDiagnostics.INSTANCE.endInterval(Phase.WORLD_EXTRACTION));
+
+        WorldRenderEvents.START_MAIN.register(context ->
+                WorldRenderDiagnostics.INSTANCE.beginInterval(Phase.MAIN_WORLD_DRAW_PASS));
+        WorldRenderEvents.END_MAIN.register(context ->
+                WorldRenderDiagnostics.INSTANCE.endInterval(Phase.MAIN_WORLD_DRAW_PASS));
+
+        WorldRenderEvents.BEFORE_ENTITIES.register(context ->
+                WorldRenderDiagnostics.INSTANCE.beginInterval(Phase.ENTITY_AND_BLOCK_ENTITY_DRAW_PASS));
+        WorldRenderEvents.AFTER_ENTITIES.register(context ->
+                WorldRenderDiagnostics.INSTANCE.endInterval(Phase.ENTITY_AND_BLOCK_ENTITY_DRAW_PASS));
     }
 
     private static void registerCommands() {
@@ -57,6 +80,7 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
                         .then(ClientCommandManager.literal("reset").executes(context -> {
                             DiagnosticsService.INSTANCE.reset();
                             VisibilityDiagnostics.INSTANCE.reset();
+                            WorldRenderDiagnostics.INSTANCE.reset();
                             context.getSource().sendFeedback(Text.literal("[Project FPS Legacy] Amostras zeradas."));
                             return 1;
                         }))
@@ -99,11 +123,42 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
                                     ));
                                     return 1;
                                 })))
+                        .then(ClientCommandManager.literal("render")
+                                .executes(context -> {
+                                    sendWorldRenderStatus(context.getSource()::sendFeedback);
+                                    return 1;
+                                })
+                                .then(ClientCommandManager.literal("status").executes(context -> {
+                                    sendWorldRenderStatus(context.getSource()::sendFeedback);
+                                    return 1;
+                                }))
+                                .then(ClientCommandManager.literal("on").executes(context -> {
+                                    WorldRenderDiagnostics.INSTANCE.setEnabled(true);
+                                    context.getSource().sendFeedback(Text.literal(
+                                            "[Project FPS Legacy] Perfil de tempos do renderizador ativado."
+                                    ));
+                                    return 1;
+                                }))
+                                .then(ClientCommandManager.literal("off").executes(context -> {
+                                    WorldRenderDiagnostics.INSTANCE.setEnabled(false);
+                                    context.getSource().sendFeedback(Text.literal(
+                                            "[Project FPS Legacy] Perfil de tempos do renderizador desativado."
+                                    ));
+                                    return 1;
+                                }))
+                                .then(ClientCommandManager.literal("reset").executes(context -> {
+                                    WorldRenderDiagnostics.INSTANCE.reset();
+                                    context.getSource().sendFeedback(Text.literal(
+                                            "[Project FPS Legacy] Histórico de renderização zerado."
+                                    ));
+                                    return 1;
+                                })))
                         .then(ClientCommandManager.literal("help").executes(context -> {
-                            context.getSource().sendFeedback(Text.literal("/fpslegacy status — mostra métricas"));
+                            context.getSource().sendFeedback(Text.literal("/fpslegacy status — métricas gerais"));
                             context.getSource().sendFeedback(Text.literal("/fpslegacy reset — zera as amostras"));
                             context.getSource().sendFeedback(Text.literal("/fpslegacy scheduler status — mostra o Scheduler"));
-                            context.getSource().sendFeedback(Text.literal("/fpslegacy visibility on|off|status|reset — telemetria vanilla de frustum"));
+                            context.getSource().sendFeedback(Text.literal("/fpslegacy visibility on|off|status|reset — telemetria de frustum"));
+                            context.getSource().sendFeedback(Text.literal("/fpslegacy render on|off|status|reset — perfil de tempos do renderizador"));
                             context.getSource().sendFeedback(Text.literal("/fpslegacy help — mostra os comandos disponíveis"));
                             return 1;
                         }))));
@@ -144,6 +199,7 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
         feedback.accept(Text.literal("§7Janela: até 1.200 quadros/ticks. CPU/heap são amostrados ao gerar o relatório."));
         sendSchedulerStatus(feedback);
         sendVisibilityStatus(feedback);
+        sendWorldRenderStatus(feedback);
     }
 
     private static void sendSchedulerStatus(java.util.function.Consumer<Text> feedback) {
@@ -160,7 +216,7 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
         feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
                 "§fTempo médio das tarefas: %.3f ms | Encerrado: %s",
                 snapshot.averageExecutionTimeMs(), snapshot.closed() ? "sim" : "não")));
-        feedback.accept(Text.literal("§7Nesta fase, nenhum sistema de gameplay envia tarefas ao Scheduler ainda."));
+        feedback.accept(Text.literal("§7Nenhum sistema de gameplay envia tarefas ao Scheduler nesta fase."));
     }
 
     private static void sendVisibilityStatus(java.util.function.Consumer<Text> feedback) {
@@ -183,6 +239,29 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
         feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
                 "§fVisíveis: %.1f/quadro | Fora do frustum: %.1f/quadro | Rejeição vanilla: %.1f%%",
                 metrics.averageVisiblePerFrame(), metrics.averageCulledPerFrame(), metrics.cullingRatePercent())));
-        feedback.accept(Text.literal("§7Mede somente Frustum.isVisible(Box) na thread de renderização; não altera o que é desenhado."));
+        feedback.accept(Text.literal("§7Conta somente respostas de Frustum.isVisible(Box); não altera renderização."));
+    }
+
+    private static void sendWorldRenderStatus(java.util.function.Consumer<Text> feedback) {
+        WorldRenderDiagnostics.Snapshot snapshot = WorldRenderDiagnostics.INSTANCE.snapshot();
+        feedback.accept(Text.literal("§6[Project FPS Legacy] Perfil do renderizador"));
+        if (!snapshot.enabled()) {
+            feedback.accept(Text.literal("§7Desativado. Use /fpslegacy render on para medir as fases."));
+            return;
+        }
+        feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
+                "§fQuadros registrados: %d | Tempos em ms: média ativa / P95 / máximo",
+                snapshot.recordedFrames())));
+
+        for (PhaseMetrics metric : snapshot.phases()) {
+            if (metric.activeFrames() == 0) {
+                continue;
+            }
+            feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
+                    "§f%s: %.3f / %.3f / %.3f ms | %d chamadas",
+                    metric.phase().displayName(), metric.averageActiveMs(), metric.p95Ms(),
+                    metric.maximumMs(), metric.calls())));
+        }
+        feedback.accept(Text.literal("§7Tempos de CPU/parede no cliente; não são medições de tempo de GPU."));
     }
 }
