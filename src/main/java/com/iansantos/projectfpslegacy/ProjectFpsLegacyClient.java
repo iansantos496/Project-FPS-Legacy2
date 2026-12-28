@@ -316,8 +316,25 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
                     "§fFila de tarefas: %d | Aguardando upload: %d | Buffers livres: %d",
                     queue.scheduledTasks(), queue.chunksWaitingForUpload(), queue.freeBufferCount())));
             feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
-                    "§fChunks na estrutura: %.0f | Chunks concluídos: %d",
+                    "§fChunks na estrutura: %d | Chunks concluídos: %d",
                     queue.builtChunkCount(), queue.completedChunkCount())));
+
+            var executor = queue.executor();
+            if (executor.available()) {
+                feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
+                        "§fExecutor vanilla: %s | Trabalhadores ativos: %d | Existentes: %d | Máximo/paralelismo: %d",
+                        executor.executorType(), executor.activeWorkers(), executor.currentWorkers(),
+                        executor.maximumWorkers())));
+                if (executor.queuedTasks() >= 0) {
+                    feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
+                            "§fTarefas no executor: %d | Concluídas: %s | Steals: %s",
+                            executor.queuedTasks(),
+                            executor.completedTasks() >= 0 ? Long.toString(executor.completedTasks()) : "N/D",
+                            executor.stealCount() >= 0 ? Long.toString(executor.stealCount()) : "N/D")));
+                }
+            } else {
+                feedback.accept(Text.literal("§7Executor vanilla indisponível."));
+            }
         }
 
         for (var metric : snapshot.phases()) {

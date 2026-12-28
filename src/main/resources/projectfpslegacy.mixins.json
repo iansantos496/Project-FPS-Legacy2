@@ -10,7 +10,8 @@
     "ChunkBuilderMixin",
     "ChunkRenderTaskSchedulerMixin",
     "ChunkRebuildTaskMixin",
-    "ChunkSortTaskMixin"
+    "ChunkSortTaskMixin",
+    "ChunkBuilderExecutorAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

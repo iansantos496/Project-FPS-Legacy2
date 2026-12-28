@@ -1,5 +1,6 @@
 package com.iansantos.projectfpslegacy.diagnostics;
 
+import com.iansantos.projectfpslegacy.mixin.ChunkBuilderExecutorAccessor;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.WorldRenderer;
 import net.minecraft.client.render.chunk.ChunkBuilder;
@@ -98,8 +99,8 @@ public final class ChunkPipelineDiagnostics {
     }
 
     /**
-     * Reads vanilla's public chunk-builder queue/buffer counters. This must be
-     * called from the client thread (for example, in a client command).
+     * Reads vanilla's queue, buffer and worker-executor counters.
+     * Must be called from the client thread.
      */
     public QueueSnapshot queueSnapshot() {
         MinecraftClient client = MinecraftClient.getInstance();
@@ -113,13 +114,17 @@ public final class ChunkPipelineDiagnostics {
             return QueueSnapshot.unavailable();
         }
 
+        var executor = ((ChunkBuilderExecutorAccessor) (Object) builder)
+                .projectfpslegacy$getExecutor();
+
         return new QueueSnapshot(
                 true,
                 builder.getScheduledTaskCount(),
                 builder.getChunksToUpload(),
                 builder.getFreeBufferCount(),
                 renderer.getChunkCount(),
-                renderer.getCompletedChunkCount()
+                renderer.getCompletedChunkCount(),
+                ExecutorSnapshot.capture(executor.service())
         );
     }
 
@@ -173,11 +178,12 @@ public final class ChunkPipelineDiagnostics {
             int scheduledTasks,
             int chunksWaitingForUpload,
             int freeBufferCount,
-            double builtChunkCount,
-            int completedChunkCount
+            int builtChunkCount,
+            int completedChunkCount,
+            ExecutorSnapshot executor
     ) {
         private static QueueSnapshot unavailable() {
-            return new QueueSnapshot(false, 0, 0, 0, 0.0, 0);
+            return new QueueSnapshot(false, 0, 0, 0, 0, 0, ExecutorSnapshot.unavailable());
         }
     }
 }

@@ -4,7 +4,7 @@ Mod de otimização para Minecraft Java **1.21.11**, Fabric e Java 21. O projeto
 
 ## Estado do projeto
 
-**Fase 0.6.0-dev — Core + Diagnostics + Scheduler + Cache + Visibility + World Render Profiling + Chunk Pipeline Diagnostics.**
+**Fase 0.7.0-dev — Core + Diagnostics + Scheduler + Cache + Visibility + World Render Profiling + Chunk Pipeline and Worker Executor Diagnostics.**
 
 Implementado:
 
@@ -14,11 +14,11 @@ Implementado:
 - Telemetria opt-in das respostas vanilla de `Frustum.isVisible(Box)`.
 - Perfil opt-in das fases do WorldRenderer.
 - Telemetria do pipeline nativo de chunks: despacho de rebuild, envio de tarefa, agendamento, fila de prioridade/proximidade, execução CPU de mesh de chunk, ordenação translúcida e processamento da fila de upload.
-- Leitura sob demanda dos contadores nativos do ChunkBuilder: tarefas programadas, seções aguardando upload e buffers livres.
+- Leitura sob demanda dos contadores nativos do ChunkBuilder: tarefas programadas, seções aguardando upload, buffers livres, quantidade de chunks e estatísticas do ExecutorService vanilla (threads ativas/existentes, máximo/paralelismo e tarefas na fila quando disponíveis).
 - Métricas de chunk agregadas com contadores thread-safe, pois parte do trabalho é executada em workers vanilla.
 - Testes JUnit de agregação, desativação, reset e concorrência da telemetria de chunks.
 
-**Importante:** esta fase mede o pipeline vanilla de chunks; ainda não substitui nem reordena a agenda interna do Minecraft. Os workers vanilla continuam responsáveis por executar os rebuilds. Nenhuma otimização invasiva foi habilitada e nenhum ganho de FPS é alegado.
+**Importante:** esta fase mede o pipeline vanilla de chunks; ainda não substitui nem reordena a agenda interna do Minecraft. Os workers vanilla continuam responsáveis por executar os rebuilds. Nenhuma otimização invasiva foi habilitada e nenhum ganho de FPS é alegado. O módulo também identifica a capacidade real do executor vanilla para fundamentar futuras decisões de concorrência, sem mudar o número de threads.
 
 ## Comandos
 
@@ -42,7 +42,7 @@ A telemetria do pipeline de chunks fica ativa por padrão. Os contadores são ag
 - **Ordenação translúcida:** tempo síncrono gasto no corpo de `SortTask.run`.
 - **Processamento da fila de upload:** duração do método vanilla `ChunkBuilder.upload`. Não é uma medição de execução da GPU; pode incluir chamadas/esperas do driver no lado do cliente.
 
-Média e máximo são acumulados desde o último reset. Uma chamada executada em worker thread é agregada com as demais; o resultado não representa um quadro específico. A fila é uma fotografia instantânea e pode mudar logo após a leitura.
+Média e máximo são acumulados desde o último reset. Uma chamada executada em worker thread é agregada com as demais; o resultado não representa um quadro específico. A fila é uma fotografia instantânea e pode mudar logo após a leitura. As estatísticas do ExecutorService são lidas sem alterar a configuração ou a ordem das tarefas. Implementações de executor não reconhecidas aparecem como N/D.
 
 ## Perfil do WorldRenderer
 
