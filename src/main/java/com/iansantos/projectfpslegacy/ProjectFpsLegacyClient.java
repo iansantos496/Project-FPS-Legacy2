@@ -316,7 +316,7 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
                     "§fFila de tarefas: %d | Aguardando upload: %d | Buffers livres: %d",
                     queue.scheduledTasks(), queue.chunksWaitingForUpload(), queue.freeBufferCount())));
             feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
-                    "§fChunks na estrutura: %d | Chunks concluídos: %d",
+                    "§fChunks na estrutura: %.0f | Chunks concluídos: %d",
                     queue.builtChunkCount(), queue.completedChunkCount())));
 
             var executor = queue.executor();

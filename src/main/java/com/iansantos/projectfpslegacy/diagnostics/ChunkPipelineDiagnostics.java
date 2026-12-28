@@ -178,7 +178,7 @@ public final class ChunkPipelineDiagnostics {
             int scheduledTasks,
             int chunksWaitingForUpload,
             int freeBufferCount,
-            int builtChunkCount,
+            double builtChunkCount,
             int completedChunkCount,
             ExecutorSnapshot executor
     ) {
