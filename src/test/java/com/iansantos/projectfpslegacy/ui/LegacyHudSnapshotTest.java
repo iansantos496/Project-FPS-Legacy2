@@ -1,5 +1,6 @@
 package com.iansantos.projectfpslegacy.ui;
 
+import com.iansantos.projectfpslegacy.benchmark.BenchmarkStatus;
 import com.iansantos.projectfpslegacy.diagnostics.AdaptiveChunkDispatchController;
 import com.iansantos.projectfpslegacy.diagnostics.DiagnosticsService;
 import com.iansantos.projectfpslegacy.diagnostics.DurationMetrics;
@@ -44,40 +45,48 @@ class LegacyHudSnapshotTest {
     }
 
     @Test
-    void formatsCorePerformanceMetricsForTheHud() {
+    void formatsCorePerformanceMetricsAndBenchmarkStatusForTheHud() {
         LegacyHudSnapshot snapshot = LegacyHudSnapshot.from(
                 report(),
-                adaptive(true, 3, 4, false)
+                adaptive(false, 4, 4, false),
+                BenchmarkStatus.idle()
         );
 
-        assertEquals(7, snapshot.lines().size());
+        assertEquals(8, snapshot.lines().size());
         assertEquals("PROJECT FPS LEGACY", snapshot.lines().get(0));
         assertTrue(snapshot.lines().get(1).contains("FPS 60.0"));
         assertTrue(snapshot.lines().get(1).contains("1% Low 48.0"));
         assertTrue(snapshot.lines().get(3).contains("Heap 512/4096 MiB"));
         assertTrue(snapshot.lines().get(3).contains("CPU 65.0%"));
-        assertTrue(snapshot.lines().get(6).contains("LIMITANDO"));
+        assertTrue(snapshot.lines().get(6).contains("DESATIVADO"));
+        assertTrue(snapshot.lines().get(7).contains("Benchmark: INATIVO"));
     }
 
     @Test
-    void indicatesUploadBackPressure() {
+    void indicatesUploadBackPressureAndActiveBenchmark() {
         LegacyHudSnapshot snapshot = LegacyHudSnapshot.from(
                 report(),
-                adaptive(true, 4, 4, true)
+                adaptive(true, 4, 4, true),
+                new BenchmarkStatus(BenchmarkStatus.State.RECORDING, 30, 0, 48, "", "")
         );
 
-        assertTrue(snapshot.lines().get(6).contains("PRESSÃO DE UPLOAD"));
+        assertTrue(snapshot.lines().get(6).contains("PRESSÃO UPLOAD"));
+        assertTrue(snapshot.lines().get(7).contains("GRAVANDO"));
     }
 
     @Test
     void indicatesVanillaModeWhenAdaptiveExecutorIsUnavailable() {
         var unavailable = new AdaptiveChunkDispatchController.Snapshot(
-                true, -1, -1, -1, -1, 0L, 0L, -1, -1, -1, false
+                false, -1, -1, -1, -1, 0L, 0L, -1, -1, -1, false
         );
 
-        LegacyHudSnapshot snapshot = LegacyHudSnapshot.from(report(), unavailable);
+        LegacyHudSnapshot snapshot = LegacyHudSnapshot.from(
+                report(),
+                unavailable,
+                BenchmarkStatus.idle()
+        );
 
-        assertTrue(snapshot.lines().get(6).contains("VANILLA"));
-        assertTrue(snapshot.lines().get(4).contains("N/D"));
+        assertTrue(snapshot.lines().get(6).contains("DESATIVADO"));
+        assertTrue(snapshot.lines().get(5).contains("N/D"));
     }
 }

@@ -1,5 +1,6 @@
 package com.iansantos.projectfpslegacy.mixin;
 
+import com.iansantos.projectfpslegacy.benchmark.LegacyBenchmarkService;
 import com.iansantos.projectfpslegacy.diagnostics.FrameTimeRecorder;
 import com.iansantos.projectfpslegacy.diagnostics.WorldRenderDiagnostics;
 import com.iansantos.projectfpslegacy.visibility.VisibilityDiagnostics;
@@ -27,7 +28,9 @@ public abstract class MinecraftClientMixin {
         long start = projectfpslegacy$frameStartNanos;
         projectfpslegacy$frameStartNanos = 0L;
         if (start > 0L) {
-            FrameTimeRecorder.INSTANCE.record(System.nanoTime() - start);
+            long frameTimeNanos = Math.max(1L, System.nanoTime() - start);
+            FrameTimeRecorder.INSTANCE.record(frameTimeNanos);
+            LegacyBenchmarkService.INSTANCE.recordFrame(frameTimeNanos);
         }
         VisibilityDiagnostics.INSTANCE.endFrame();
         WorldRenderDiagnostics.INSTANCE.endFrame();

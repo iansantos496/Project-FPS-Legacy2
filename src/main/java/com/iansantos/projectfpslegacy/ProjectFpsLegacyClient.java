@@ -1,5 +1,6 @@
 package com.iansantos.projectfpslegacy;
 
+import com.iansantos.projectfpslegacy.benchmark.LegacyBenchmarkService;
 import com.iansantos.projectfpslegacy.diagnostics.ChunkPipelineDiagnostics;
 import com.iansantos.projectfpslegacy.diagnostics.DiagnosticsService;
 import com.iansantos.projectfpslegacy.diagnostics.WorldRenderDiagnostics;
@@ -47,10 +48,13 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
         LegacyDiagnosticsHud.register();
 
         // Stop the daemon worker cleanly when the client begins to shut down.
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> SCHEDULER.close());
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            SCHEDULER.close();
+            LegacyBenchmarkService.INSTANCE.shutdown();
+        });
 
         registerCommands();
-        LOGGER.info("Project FPS Legacy {} inicializado. Diagnósticos de pipeline de chunks ativos.", "0.6.0-dev");
+        LOGGER.info("Project FPS Legacy {} inicializado. Diagnósticos de pipeline de chunks ativos.", "1.1.0-dev");
     }
 
     private static void registerWorldRenderProfilingEvents() {

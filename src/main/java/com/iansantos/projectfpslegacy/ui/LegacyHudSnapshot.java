@@ -1,5 +1,6 @@
 package com.iansantos.projectfpslegacy.ui;
 
+import com.iansantos.projectfpslegacy.benchmark.BenchmarkStatus;
 import com.iansantos.projectfpslegacy.diagnostics.AdaptiveChunkDispatchController;
 import com.iansantos.projectfpslegacy.diagnostics.DiagnosticsService;
 import com.iansantos.projectfpslegacy.diagnostics.FrameMetrics;
@@ -17,9 +18,10 @@ public record LegacyHudSnapshot(List<String> lines) {
 
     public static LegacyHudSnapshot from(
             DiagnosticsService.Report report,
-            AdaptiveChunkDispatchController.Snapshot adaptive
+            AdaptiveChunkDispatchController.Snapshot adaptive,
+            BenchmarkStatus benchmark
     ) {
-        List<String> lines = new ArrayList<>(7);
+        List<String> lines = new ArrayList<>(8);
         lines.add("PROJECT FPS LEGACY");
 
         FrameMetrics frames = report.frameMetrics();
@@ -57,6 +59,7 @@ public record LegacyHudSnapshot(List<String> lines) {
 
         lines.add("Controle: " + describeControlState(adaptive)
                 + " | adiados " + adaptive.deferredDispatches());
+        lines.add("Benchmark: " + benchmark.hudLabel());
 
         return new LegacyHudSnapshot(lines);
     }

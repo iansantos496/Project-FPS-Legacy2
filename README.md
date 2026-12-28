@@ -4,7 +4,7 @@ Mod de otimização para Minecraft Java **1.21.11**, Fabric e Java 21. O projeto
 
 ## Estado do projeto
 
-**Fase 1.0.0-dev — Core + Diagnostics + Scheduler + Cache + Visibility + Adaptive Chunk Dispatch + Diagnostics HUD.**
+**Fase 1.1.0-dev — Core + Diagnostics + Scheduler + Cache + Visibility + Adaptive Chunk Dispatch + HUD + CSV Benchmark.**
 
 Implementado:
 
@@ -23,12 +23,21 @@ Implementado:
 
 ## HUD de diagnóstico
 
-O HUD é opcional e fica oculto por padrão. Pressione **F7** para mostrar ou esconder o painel. A tecla pode ser alterada em Opções → Controles → Teclas → Project FPS Legacy. O painel mostra FPS médio, 1% Low, frametime, memória, CPU e estado do controle adaptativo de chunks. Um snapshot imutável é atualizado no máximo uma vez por segundo; a renderização do HUD usa largura fixa e não consulta MXBeans nem recalcula estatísticas a cada quadro.
+O HUD é opcional e fica oculto por padrão. Pressione **F7** para mostrar ou esconder o painel. A tecla pode ser alterada em Opções → Controles → Teclas → Project FPS Legacy. O painel mostra FPS médio, 1% Low, frametime, memória, CPU, estado do controle adaptativo de chunks e o estado do benchmark. Um snapshot imutável é atualizado no máximo uma vez por segundo; a renderização do HUD usa largura fixa e não consulta MXBeans nem recalcula estatísticas a cada quadro.
+
+## Benchmark automático
+
+Pressione **F6** para iniciar ou cancelar um benchmark. A captura usa 10 segundos de aquecimento e 60 segundos de medição. Ao concluir, o mod grava um CSV local em `<pasta-do-jogo>/projectfpslegacy/benchmarks/`. O arquivo contém o resumo de FPS médio, 1% Low, frametime médio, P95/P99, pico de frametime, um snapshot de memória/CPU/ticks ao final e uma linha por quadro capturado.
+
+A gravação usa um buffer fixo pré-alocado; cálculos de resumo e escrita em disco ocorrem em uma thread separada, fora do caminho de renderização. A capacidade é de 65.536 quadros; amostras excedentes são contabilizadas como descartadas. Nenhum dado é enviado para a internet.
+
+Para comparar execuções, mantenha o mesmo mundo, posição, distância de renderização, resolução, configurações gráficas e mods. O benchmark mede frametime de parede do ciclo do cliente; não mede isoladamente o tempo da GPU.
 
 ## Comandos
 
 - `/fpslegacy status` — mostra métricas gerais, Scheduler, visibilidade, perfil do renderizador e pipeline de chunks.
 - **F7** — mostra/esconde o HUD de diagnóstico (reconfigurável nas opções de controles).
+- **F6** — inicia/cancela o benchmark de 10 s de aquecimento + 60 s de captura.
 - `/fpslegacy reset` — limpa as amostras de todos os módulos de diagnóstico.
 - `/fpslegacy scheduler status` — mostra detalhes do Scheduler do mod.
 - `/fpslegacy visibility on|off|status|reset` — controla a telemetria vanilla de frustum.

@@ -1,6 +1,7 @@
 package com.iansantos.projectfpslegacy.ui;
 
 import com.iansantos.projectfpslegacy.ProjectFpsLegacyClient;
+import com.iansantos.projectfpslegacy.benchmark.LegacyBenchmarkService;
 import com.iansantos.projectfpslegacy.diagnostics.ChunkPipelineDiagnostics;
 import com.iansantos.projectfpslegacy.diagnostics.DiagnosticsService;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -34,7 +35,8 @@ public final class LegacyDiagnosticsHud {
     private static volatile boolean visible;
     private static volatile LegacyHudSnapshot latestSnapshot =
             new LegacyHudSnapshot(List.of("PROJECT FPS LEGACY", "Pressione F7 para exibir."));
-    private static KeyBinding toggleKey;
+    private static KeyBinding toggleHudKey;
+    private static KeyBinding toggleBenchmarkKey;
     private static long lastRefreshNanos;
 
     private LegacyDiagnosticsHud() {
@@ -45,10 +47,16 @@ public final class LegacyDiagnosticsHud {
                 Identifier.of(ProjectFpsLegacyClient.MOD_ID, "controls")
         );
 
-        toggleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+        toggleHudKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.projectfpslegacy.toggle_hud",
                 InputUtil.Type.KEYSYM,
                 InputUtil.GLFW_KEY_F7,
+                category
+        ));
+        toggleBenchmarkKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.projectfpslegacy.toggle_benchmark",
+                InputUtil.Type.KEYSYM,
+                InputUtil.GLFW_KEY_F6,
                 category
         ));
 
@@ -62,14 +70,22 @@ public final class LegacyDiagnosticsHud {
     }
 
     private static void onClientTick(MinecraftClient client) {
-        if (toggleKey != null) {
-            while (toggleKey.wasPressed()) {
+        if (toggleHudKey != null) {
+            while (toggleHudKey.wasPressed()) {
                 visible = !visible;
                 if (visible) {
                     lastRefreshNanos = 0L;
                 }
             }
         }
+
+        if (toggleBenchmarkKey != null) {
+            while (toggleBenchmarkKey.wasPressed()) {
+                LegacyBenchmarkService.INSTANCE.toggle(client);
+            }
+        }
+
+        LegacyBenchmarkService.INSTANCE.tick(client);
 
         if (!visible || client.player == null || client.world == null) {
             return;
@@ -84,7 +100,8 @@ public final class LegacyDiagnosticsHud {
         // Keep that work out of the per-frame HUD rendering callback.
         DiagnosticsService.Report report = DiagnosticsService.INSTANCE.createReport();
         var adaptive = ChunkPipelineDiagnostics.INSTANCE.adaptiveSnapshot();
-        latestSnapshot = LegacyHudSnapshot.from(report, adaptive);
+        var benchmark = LegacyBenchmarkService.INSTANCE.snapshot();
+        latestSnapshot = LegacyHudSnapshot.from(report, adaptive, benchmark);
         lastRefreshNanos = now;
     }
 

@@ -1,4 +1,5 @@
 {
   "key.category.projectfpslegacy.controls": "Project FPS Legacy",
-  "key.projectfpslegacy.toggle_hud": "Toggle diagnostics HUD (F7 default)"
+  "key.projectfpslegacy.toggle_hud": "Toggle diagnostics HUD (F7 default)",
+  "key.projectfpslegacy.toggle_benchmark": "Start/cancel benchmark"
 }
