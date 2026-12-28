@@ -1,18 +1,17 @@
 package com.iansantos.projectfpslegacy.diagnostics;
 
-import java.util.concurrent.atomic.LongAdder;
-
 /**
  * Conservative back-pressure controller for vanilla chunk task dispatch.
  *
  * <p>The controller never removes, cancels, or reorders tasks. It only asks
- * the vanilla queue not to dequeue another task while its existing worker
- * pool is at the current concurrency budget. Vanilla retains the queued task
- * and its own scheduler remains responsible for retrying after work completes.</p>
+ * the vanilla queue not to dequeue another task while the worker pool is at
+ * its current budget, or while completed chunk meshes are backing up waiting
+ * for upload with almost no free build buffers.</p>
  *
- * <p>Frame-time thresholds use an exponential moving average and hysteresis
- * so a single slow frame cannot change the policy. This is admission control,
- * not a replacement executor and not a guarantee of higher FPS.</p>
+ * <p>Frame-time and upload-pressure thresholds use hysteresis. A single slow
+ * frame or short-lived upload spike cannot change the policy. This is
+ * admission control, not a replacement executor and not a guarantee of
+ * higher FPS.</p>
  */
 public final class AdaptiveChunkDispatchController {
     private static final long SLOW_FRAME_NANOS = 85_000_000L;
@@ -22,21 +21,40 @@ public final class AdaptiveChunkDispatchController {
     private static final int SLOW_TICKS_TO_LIMIT = 8;
     private static final int SEVERE_TICKS_TO_LIMIT = 4;
     private static final int RECOVERY_TICKS_TO_RESTORE = 30;
+    private static final int UPLOAD_PRESSURE_TICKS_TO_ACTIVATE = 4;
+    private static final int UPLOAD_PRESSURE_TICKS_TO_CLEAR = 4;
 
-    private final LongAdder deferredDispatches = new LongAdder();
+    private final java.util.concurrent.atomic.LongAdder deferredDispatches =
+            new java.util.concurrent.atomic.LongAdder();
 
     private volatile boolean enabled = true;
     private volatile int targetConcurrentTasks = -1;
     private volatile int maximumWorkers = -1;
     private volatile long smoothedFrameTimeNanos;
 
+    private volatile int pendingChunkTasks = -1;
+    private volatile int pendingUploads = -1;
+    private volatile int freeBuffers = -1;
+    private volatile boolean uploadPressureActive;
+
     // Updated only from the client tick thread.
     private int slowTicks;
     private int severeTicks;
     private int recoveryTicks;
+    private int uploadPressureTicks;
+    private int uploadRecoveryTicks;
 
-    public synchronized void update(long frameTimeNanos, ExecutorSnapshot executor) {
+    public synchronized void update(
+            long frameTimeNanos,
+            ExecutorSnapshot executor,
+            int pendingChunkTasks,
+            int pendingUploads,
+            int freeBuffers
+    ) {
         smoothedFrameTimeNanos = Math.max(0L, frameTimeNanos);
+        this.pendingChunkTasks = pendingChunkTasks;
+        this.pendingUploads = pendingUploads;
+        this.freeBuffers = freeBuffers;
 
         if (executor == null || !executor.available()
                 || executor.maximumWorkers() < 2
@@ -44,6 +62,7 @@ public final class AdaptiveChunkDispatchController {
             maximumWorkers = executor == null ? -1 : executor.maximumWorkers();
             targetConcurrentTasks = maximumWorkers;
             resetStreaks();
+            uploadPressureActive = false;
             return;
         }
 
@@ -52,13 +71,17 @@ public final class AdaptiveChunkDispatchController {
             maximumWorkers = availableWorkers;
             targetConcurrentTasks = availableWorkers;
             resetStreaks();
+            uploadPressureActive = false;
         }
 
         if (!enabled) {
             targetConcurrentTasks = availableWorkers;
             resetStreaks();
+            uploadPressureActive = false;
             return;
         }
+
+        updateUploadPressure(availableWorkers, pendingUploads, freeBuffers);
 
         if (frameTimeNanos <= 0L) {
             return;
@@ -68,8 +91,6 @@ public final class AdaptiveChunkDispatchController {
         slowTicks = frameTimeNanos >= SLOW_FRAME_NANOS ? slowTicks + 1 : 0;
         recoveryTicks = frameTimeNanos <= RECOVERY_FRAME_NANOS ? recoveryTicks + 1 : 0;
 
-        // Tighten the budget only after sustained pressure. The severe profile
-        // leaves at least one vanilla worker available for chunk work.
         if (severeTicks >= SEVERE_TICKS_TO_LIMIT) {
             targetConcurrentTasks = Math.max(1, availableWorkers - 2);
         } else if (slowTicks >= SLOW_TICKS_TO_LIMIT) {
@@ -77,9 +98,38 @@ public final class AdaptiveChunkDispatchController {
                     targetConcurrentTasks,
                     Math.max(1, availableWorkers - 1)
             );
-        } else if (recoveryTicks >= RECOVERY_TICKS_TO_RESTORE) {
+        } else if (recoveryTicks >= RECOVERY_TICKS_TO_RESTORE && !uploadPressureActive) {
             targetConcurrentTasks = availableWorkers;
-            resetStreaks();
+            resetFrameStreaks();
+        }
+    }
+
+    private void updateUploadPressure(int workers, int pendingUploads, int freeBuffers) {
+        if (pendingUploads < 0 || freeBuffers < 0) {
+            uploadPressureTicks = 0;
+            uploadRecoveryTicks = 0;
+            uploadPressureActive = false;
+            return;
+        }
+
+        int triggerThreshold = Math.max(6, workers * 2);
+        int clearThreshold = Math.max(2, triggerThreshold / 2);
+
+        if (!uploadPressureActive) {
+            boolean overloaded = pendingUploads >= triggerThreshold && freeBuffers <= 1;
+            uploadPressureTicks = overloaded ? uploadPressureTicks + 1 : 0;
+            if (uploadPressureTicks >= UPLOAD_PRESSURE_TICKS_TO_ACTIVATE) {
+                uploadPressureActive = true;
+                uploadRecoveryTicks = 0;
+            }
+        } else {
+            boolean recovered = pendingUploads < clearThreshold || freeBuffers >= 3;
+            uploadRecoveryTicks = recovered ? uploadRecoveryTicks + 1 : 0;
+            if (uploadRecoveryTicks >= UPLOAD_PRESSURE_TICKS_TO_CLEAR) {
+                uploadPressureActive = false;
+                uploadPressureTicks = 0;
+                uploadRecoveryTicks = 0;
+            }
         }
     }
 
@@ -94,22 +144,27 @@ public final class AdaptiveChunkDispatchController {
 
         this.enabled = enabled;
         targetConcurrentTasks = maximumWorkers;
+        uploadPressureActive = false;
         resetStreaks();
     }
 
     /**
      * Returns whether another task should remain in vanilla's pending queue.
-     * Counts both running and waiting work so a fast dispatch loop cannot
-     * overfill the executor before its active-thread counter catches up.
+     * Counts both running and waiting executor work so a fast dispatch loop
+     * cannot overfill the pool before its active-thread counter catches up.
      */
     public boolean shouldDefer(int activeWorkers, int queuedExecutorTasks, int currentMaximumWorkers) {
         int target = targetConcurrentTasks;
-        if (!enabled || target < 1 || currentMaximumWorkers <= target || activeWorkers < 0) {
+        if (!enabled || target < 1 || currentMaximumWorkers < 2 || activeWorkers < 0) {
             return false;
         }
 
+        if (uploadPressureActive) {
+            return true;
+        }
+
         long workersInUse = (long) activeWorkers + Math.max(0, queuedExecutorTasks);
-        return workersInUse >= target;
+        return workersInUse >= target && target < currentMaximumWorkers;
     }
 
     public void recordDeferredDispatch() {
@@ -132,14 +187,24 @@ public final class AdaptiveChunkDispatchController {
                 active,
                 queued,
                 smoothedFrameTimeNanos,
-                deferredDispatches.sum()
+                deferredDispatches.sum(),
+                pendingChunkTasks,
+                pendingUploads,
+                freeBuffers,
+                uploadPressureActive
         );
     }
 
-    private void resetStreaks() {
+    private void resetFrameStreaks() {
         slowTicks = 0;
         severeTicks = 0;
         recoveryTicks = 0;
+    }
+
+    private void resetStreaks() {
+        resetFrameStreaks();
+        uploadPressureTicks = 0;
+        uploadRecoveryTicks = 0;
     }
 
     public record Snapshot(
@@ -149,16 +214,24 @@ public final class AdaptiveChunkDispatchController {
             int activeWorkers,
             int queuedExecutorTasks,
             long smoothedFrameTimeNanos,
-            long deferredDispatches
+            long deferredDispatches,
+            int pendingChunkTasks,
+            int pendingUploads,
+            int freeBuffers,
+            boolean uploadPressure
     ) {
         public boolean available() {
             return maximumWorkers > 1 && targetConcurrentTasks > 0;
         }
 
         public boolean holdingTasks() {
-            return enabled
-                    && available()
-                    && activeWorkers >= 0
+            if (!enabled || !available()) {
+                return false;
+            }
+            if (uploadPressure) {
+                return true;
+            }
+            return activeWorkers >= 0
                     && (long) activeWorkers + Math.max(0, queuedExecutorTasks) >= targetConcurrentTasks
                     && targetConcurrentTasks < maximumWorkers;
         }

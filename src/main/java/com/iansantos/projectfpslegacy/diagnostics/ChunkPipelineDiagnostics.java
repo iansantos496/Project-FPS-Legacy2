@@ -82,7 +82,10 @@ public final class ChunkPipelineDiagnostics {
             latestExecutorSnapshot = ExecutorSnapshot.unavailable();
             adaptiveController.update(
                     FrameTimeRecorder.INSTANCE.getSmoothedFrameTimeNanos(),
-                    latestExecutorSnapshot
+                    latestExecutorSnapshot,
+                    -1,
+                    -1,
+                    -1
             );
             return;
         }
@@ -94,7 +97,10 @@ public final class ChunkPipelineDiagnostics {
             latestExecutorSnapshot = ExecutorSnapshot.unavailable();
             adaptiveController.update(
                     FrameTimeRecorder.INSTANCE.getSmoothedFrameTimeNanos(),
-                    latestExecutorSnapshot
+                    latestExecutorSnapshot,
+                    -1,
+                    -1,
+                    -1
             );
             return;
         }
@@ -107,7 +113,10 @@ public final class ChunkPipelineDiagnostics {
         latestExecutorSnapshot = ExecutorSnapshot.capture(service);
         adaptiveController.update(
                 FrameTimeRecorder.INSTANCE.getSmoothedFrameTimeNanos(),
-                latestExecutorSnapshot
+                latestExecutorSnapshot,
+                builder.getScheduledTaskCount(),
+                builder.getChunksToUpload(),
+                builder.getFreeBufferCount()
         );
     }
 

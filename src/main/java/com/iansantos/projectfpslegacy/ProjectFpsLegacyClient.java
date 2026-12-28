@@ -387,13 +387,17 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
             return;
         }
         feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
-                "§fWorkers-alvo: %d/%d | Ativos (última amostra): %d | Na fila do executor: %d",
+                "§fWorkers-alvo: %d/%d | Ativos: %d | Fila do executor: %d",
                 state.targetConcurrentTasks(), state.maximumWorkers(),
                 state.activeWorkers(), state.queuedExecutorTasks())));
         feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
-                "§fFrametime EMA: %.1f ms | Despachos adiados: %d | Pressão atual: %s",
-                state.smoothedFrameTimeMs(), state.deferredDispatches(),
-                state.holdingTasks() ? "sim" : "não")));
+                "§fFila de chunks: %d | Uploads pendentes: %d | Buffers livres: %d",
+                state.pendingChunkTasks(), state.pendingUploads(), state.freeBuffers())));
+        feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
+                "§fFrametime EMA: %.1f ms | Upload pressionado: %s | Despachos adiados: %d",
+                state.smoothedFrameTimeMs(), state.uploadPressure() ? "sim" : "não",
+                state.deferredDispatches())));
+        feedback.accept(Text.literal("§7Não cancela nem reordena chunks; preserva tarefas na fila vanilla."));
         feedback.accept(Text.literal("§7Não cancela nem reordena chunks; apenas adia novos despachos até haver capacidade."));
     }
 

@@ -4,7 +4,7 @@ Mod de otimização para Minecraft Java **1.21.11**, Fabric e Java 21. O projeto
 
 ## Estado do projeto
 
-**Fase 0.8.0-dev — Core + Diagnostics + Scheduler + Cache + Visibility + World Render Profiling + Adaptive Chunk Dispatch.**
+**Fase 0.9.0-dev — Core + Diagnostics + Scheduler + Cache + Visibility + World Render Profiling + Adaptive Chunk Dispatch.**
 
 Implementado:
 

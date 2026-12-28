@@ -23,7 +23,7 @@ class AdaptiveChunkDispatchControllerTest {
         AdaptiveChunkDispatchController controller = new AdaptiveChunkDispatchController();
 
         for (int i = 0; i < 8; i++) {
-            controller.update(100_000_000L, executor(0, 0, 4));
+            controller.update(100_000_000L, executor(0, 0, 4), 0, 0, 8);
         }
 
         var state = controller.snapshot(executor(3, 0, 4));
@@ -38,7 +38,7 @@ class AdaptiveChunkDispatchControllerTest {
         AdaptiveChunkDispatchController controller = new AdaptiveChunkDispatchController();
 
         for (int i = 0; i < 4; i++) {
-            controller.update(150_000_000L, executor(0, 0, 4));
+            controller.update(150_000_000L, executor(0, 0, 4), 0, 0, 8);
         }
 
         assertEquals(2, controller.snapshot(executor(2, 0, 4)).targetConcurrentTasks());
@@ -51,16 +51,16 @@ class AdaptiveChunkDispatchControllerTest {
         AdaptiveChunkDispatchController controller = new AdaptiveChunkDispatchController();
 
         for (int i = 0; i < 8; i++) {
-            controller.update(100_000_000L, executor(0, 0, 4));
+            controller.update(100_000_000L, executor(0, 0, 4), 0, 0, 8);
         }
         assertEquals(3, controller.snapshot(executor(0, 0, 4)).targetConcurrentTasks());
 
         for (int i = 0; i < 29; i++) {
-            controller.update(50_000_000L, executor(0, 0, 4));
+            controller.update(50_000_000L, executor(0, 0, 4), 0, 0, 8);
         }
         assertEquals(3, controller.snapshot(executor(0, 0, 4)).targetConcurrentTasks());
 
-        controller.update(50_000_000L, executor(0, 0, 4));
+        controller.update(50_000_000L, executor(0, 0, 4), 0, 0, 8);
         assertEquals(4, controller.snapshot(executor(0, 0, 4)).targetConcurrentTasks());
     }
 
@@ -69,7 +69,7 @@ class AdaptiveChunkDispatchControllerTest {
         AdaptiveChunkDispatchController controller = new AdaptiveChunkDispatchController();
 
         for (int i = 0; i < 8; i++) {
-            controller.update(100_000_000L, executor(0, 0, 4));
+            controller.update(100_000_000L, executor(0, 0, 4), 0, 0, 8);
         }
 
         controller.setEnabled(false);
@@ -83,11 +83,44 @@ class AdaptiveChunkDispatchControllerTest {
         AdaptiveChunkDispatchController controller = new AdaptiveChunkDispatchController();
 
         for (int i = 0; i < 20; i++) {
-            controller.update(200_000_000L, executor(0, 0, 1));
+            controller.update(200_000_000L, executor(0, 0, 1), 0, 0, 8);
         }
         assertFalse(controller.shouldDefer(1, 4, 1));
 
-        controller.update(200_000_000L, ExecutorSnapshot.unavailable());
+        controller.update(200_000_000L, ExecutorSnapshot.unavailable(), 0, 0, 8);
         assertFalse(controller.shouldDefer(4, 4, -1));
+    }
+
+    @Test
+    void uploadBacklogAndLowFreeBufferCountActivateDispatchPressure() {
+        AdaptiveChunkDispatchController controller = new AdaptiveChunkDispatchController();
+
+        for (int i = 0; i < 3; i++) {
+            controller.update(50_000_000L, executor(0, 0, 4), 6, 8, 1);
+            assertFalse(controller.shouldDefer(0, 0, 4));
+        }
+
+        controller.update(50_000_000L, executor(0, 0, 4), 6, 8, 1);
+        assertTrue(controller.snapshot(executor(0, 0, 4)).uploadPressure());
+        assertTrue(controller.shouldDefer(0, 0, 4));
+    }
+
+    @Test
+    void uploadPressureUsesHysteresisBeforeResumingDispatch() {
+        AdaptiveChunkDispatchController controller = new AdaptiveChunkDispatchController();
+
+        for (int i = 0; i < 4; i++) {
+            controller.update(50_000_000L, executor(0, 0, 4), 6, 8, 1);
+        }
+        assertTrue(controller.shouldDefer(0, 0, 4));
+
+        for (int i = 0; i < 3; i++) {
+            controller.update(50_000_000L, executor(0, 0, 4), 0, 2, 2);
+            assertTrue(controller.shouldDefer(0, 0, 4));
+        }
+
+        controller.update(50_000_000L, executor(0, 0, 4), 0, 2, 2);
+        assertFalse(controller.snapshot(executor(0, 0, 4)).uploadPressure());
+        assertFalse(controller.shouldDefer(0, 0, 4));
     }
 }
