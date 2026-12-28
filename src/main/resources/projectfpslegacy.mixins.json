@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.iansantos.projectfpslegacy.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "MinecraftClientMixin",
+    "FrustumMixin",
+    "WorldRendererMixin",
+    "ChunkBuilderMixin",
+    "ChunkRenderTaskSchedulerMixin",
+    "ChunkRebuildTaskMixin",
+    "ChunkSortTaskMixin",
+    "ChunkBuilderExecutorAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
