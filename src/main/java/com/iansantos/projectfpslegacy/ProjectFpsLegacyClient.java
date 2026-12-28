@@ -3,6 +3,8 @@ package com.iansantos.projectfpslegacy;
 import com.iansantos.projectfpslegacy.diagnostics.DiagnosticsService;
 import com.iansantos.projectfpslegacy.scheduler.LegacyTaskScheduler;
 import com.iansantos.projectfpslegacy.scheduler.SchedulerSnapshot;
+import com.iansantos.projectfpslegacy.visibility.VisibilityDiagnostics;
+import com.iansantos.projectfpslegacy.visibility.VisibilityMetrics;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -38,7 +40,7 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> SCHEDULER.close());
 
         registerCommands();
-        LOGGER.info("Project FPS Legacy {} inicializado. Diagnósticos e Scheduler ativos.", "0.2.0-dev");
+        LOGGER.info("Project FPS Legacy {} inicializado. Diagnósticos e Scheduler ativos.", "0.4.0-dev");
     }
 
     private static void registerCommands() {
@@ -54,6 +56,7 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
                         }))
                         .then(ClientCommandManager.literal("reset").executes(context -> {
                             DiagnosticsService.INSTANCE.reset();
+                            VisibilityDiagnostics.INSTANCE.reset();
                             context.getSource().sendFeedback(Text.literal("[Project FPS Legacy] Amostras zeradas."));
                             return 1;
                         }))
@@ -66,11 +69,42 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
                                     sendSchedulerStatus(context.getSource()::sendFeedback);
                                     return 1;
                                 })))
+                        .then(ClientCommandManager.literal("visibility")
+                                .executes(context -> {
+                                    sendVisibilityStatus(context.getSource()::sendFeedback);
+                                    return 1;
+                                })
+                                .then(ClientCommandManager.literal("status").executes(context -> {
+                                    sendVisibilityStatus(context.getSource()::sendFeedback);
+                                    return 1;
+                                }))
+                                .then(ClientCommandManager.literal("on").executes(context -> {
+                                    VisibilityDiagnostics.INSTANCE.setEnabled(true);
+                                    context.getSource().sendFeedback(Text.literal(
+                                            "[Project FPS Legacy] Telemetria de visibilidade ativada. Nenhuma regra de renderização foi alterada."
+                                    ));
+                                    return 1;
+                                }))
+                                .then(ClientCommandManager.literal("off").executes(context -> {
+                                    VisibilityDiagnostics.INSTANCE.setEnabled(false);
+                                    context.getSource().sendFeedback(Text.literal(
+                                            "[Project FPS Legacy] Telemetria de visibilidade desativada."
+                                    ));
+                                    return 1;
+                                }))
+                                .then(ClientCommandManager.literal("reset").executes(context -> {
+                                    VisibilityDiagnostics.INSTANCE.reset();
+                                    context.getSource().sendFeedback(Text.literal(
+                                            "[Project FPS Legacy] Histórico de visibilidade zerado."
+                                    ));
+                                    return 1;
+                                })))
                         .then(ClientCommandManager.literal("help").executes(context -> {
                             context.getSource().sendFeedback(Text.literal("/fpslegacy status — mostra métricas"));
                             context.getSource().sendFeedback(Text.literal("/fpslegacy reset — zera as amostras"));
                             context.getSource().sendFeedback(Text.literal("/fpslegacy scheduler status — mostra o Scheduler"));
-                            context.getSource().sendFeedback(Text.literal("/fpslegacy help — mostra esta ajuda"));
+                            context.getSource().sendFeedback(Text.literal("/fpslegacy visibility on|off|status|reset — telemetria vanilla de frustum"));
+                            context.getSource().sendFeedback(Text.literal("/fpslegacy help — mostra os comandos disponíveis"));
                             return 1;
                         }))));
     }
@@ -109,6 +143,7 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
                 report.memory().threadCount())));
         feedback.accept(Text.literal("§7Janela: até 1.200 quadros/ticks. CPU/heap são amostrados ao gerar o relatório."));
         sendSchedulerStatus(feedback);
+        sendVisibilityStatus(feedback);
     }
 
     private static void sendSchedulerStatus(java.util.function.Consumer<Text> feedback) {
@@ -126,5 +161,28 @@ public final class ProjectFpsLegacyClient implements ClientModInitializer {
                 "§fTempo médio das tarefas: %.3f ms | Encerrado: %s",
                 snapshot.averageExecutionTimeMs(), snapshot.closed() ? "sim" : "não")));
         feedback.accept(Text.literal("§7Nesta fase, nenhum sistema de gameplay envia tarefas ao Scheduler ainda."));
+    }
+
+    private static void sendVisibilityStatus(java.util.function.Consumer<Text> feedback) {
+        VisibilityDiagnostics.Snapshot snapshot = VisibilityDiagnostics.INSTANCE.snapshot();
+        feedback.accept(Text.literal("§6[Project FPS Legacy] Legacy Smart Visibility — telemetria"));
+        if (!snapshot.enabled()) {
+            feedback.accept(Text.literal("§7Desativada. Use /fpslegacy visibility on para medir o frustum vanilla."));
+            return;
+        }
+
+        VisibilityMetrics metrics = snapshot.metrics();
+        if (metrics.sampleCount() == 0) {
+            feedback.accept(Text.literal("§fAtiva; aguardando quadros renderizados para coletar amostras."));
+            return;
+        }
+
+        feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
+                "§fQuadros: %d | Testes Frustum/quadro: %.1f (máximo: %d)",
+                metrics.sampleCount(), metrics.averageQueriesPerFrame(), metrics.maximumQueriesPerFrame())));
+        feedback.accept(Text.literal(String.format(java.util.Locale.ROOT,
+                "§fVisíveis: %.1f/quadro | Fora do frustum: %.1f/quadro | Rejeição vanilla: %.1f%%",
+                metrics.averageVisiblePerFrame(), metrics.averageCulledPerFrame(), metrics.cullingRatePercent())));
+        feedback.accept(Text.literal("§7Mede somente Frustum.isVisible(Box) na thread de renderização; não altera o que é desenhado."));
     }
 }

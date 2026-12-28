@@ -4,31 +4,32 @@ Mod de otimização para Minecraft Java **1.21.11**, Fabric e Java 21. O projeto
 
 ## Estado do projeto
 
-**Fase 0.3.0-dev — Core + Diagnostics + Scheduler + Cache foundation.**
+**Fase 0.4.0-dev — Core + Diagnostics + Scheduler + Cache + Visibility Telemetry.**
 
 Implementado:
 
-- Inicialização client-side do mod.
-- Medição do ciclo de renderização por quadro, usando um Mixin restrito ao método `MinecraftClient.render(boolean)`.
-- Janela circular limitada a 1.200 quadros; nenhuma lista cresce indefinidamente.
-- FPS médio, 1% Low pela média do frametime dos 1% quadros mais lentos, frametime médio, P95 e P99.
-- Medição de duração dos ticks do cliente e do servidor integrado, quando presente.
-- Leitura sob demanda de heap, memória não-heap, pools de buffers, Garbage Collector e informações de CPU disponíveis na JVM.
-- Task Scheduler com um trabalhador configurado, criação preguiçosa da thread, prioridades HIGH/NORMAL/LOW e FIFO dentro de cada prioridade.
-- Limite explícito de 64 tarefas pendentes; a fila é protegida por semáforo para não crescer indefinidamente.
-- Cancelamento por `Future`, contadores de execução/falha/rejeição/cancelamento e tempo médio de execução.
-- Cache LRU sincronizado e limitado por quantidade de entradas.
-- Camada de computação assíncrona que compartilha cálculos simultâneos para a mesma chave e usa gerações para impedir que resultados antigos repovoem um cache limpo.
-- Testes automatizados JUnit para eviction LRU, cache hits, deduplicação de cálculos em andamento e invalidação de geração.
+- Diagnósticos de FPS, frametime, 1% Low, P95/P99, ticks, heap/GC/CPU.
+- Task Scheduler com um trabalhador conservador, fila limitada, prioridades, cancelamento e métricas.
+- Cache LRU limitado e cache assíncrono com deduplicação de trabalhos e invalidação por geração.
+- Telemetria opt-in das decisões de `Frustum.isVisible(Box)` do Minecraft.
+- Janela circular de no máximo 1.200 quadros para as métricas de visibilidade.
+- Contagem de consultas, resultados visíveis, resultados rejeitados pelo frustum, média por quadro e taxa de rejeição.
+- Quatro testes JUnit para agregação, limite da janela, quadros sem consultas e validação de contadores.
 
-**Importante:** o Cache e o Scheduler são infraestrutura nesta fase. Nenhuma tarefa de otimização do mundo, renderização ou gameplay é enviada a eles ainda. Esta versão não afirma ganhos de FPS.
+**Importante:** esta fase mede o comportamento do frustum vanilla; ainda não implementa uma regra própria que suprima renderização ou entidades. Nenhum ganho de FPS é alegado.
 
 ## Comandos
 
-- `/fpslegacy status` — mostra as métricas e o estado do Scheduler.
-- `/fpslegacy reset` — limpa as janelas de amostras de diagnóstico.
+- `/fpslegacy status` — mostra métricas gerais, Scheduler e telemetria de visibilidade.
+- `/fpslegacy reset` — limpa as amostras dos diagnósticos e da telemetria de visibilidade.
 - `/fpslegacy scheduler status` — mostra detalhes do Scheduler.
+- `/fpslegacy visibility on` — ativa a telemetria de frustum.
+- `/fpslegacy visibility off` — desativa a telemetria de frustum.
+- `/fpslegacy visibility status` — mostra o estado e as amostras de visibilidade.
+- `/fpslegacy visibility reset` — limpa apenas o histórico de visibilidade.
 - `/fpslegacy help` — mostra os comandos disponíveis.
+
+A telemetria de visibilidade fica desativada por padrão. Quando ativada, conta somente chamadas `Frustum.isVisible(Box)` executadas na thread que iniciou o ciclo de renderização observado. Chamadas em outras threads são ignoradas. O contador não altera o retorno do método vanilla e não adiciona chamadas extras ao frustum.
 
 ## Regras obrigatórias para tarefas paralelas e cache
 
@@ -42,11 +43,11 @@ Prioridades ordenam apenas as tarefas do próprio mod; não preemptam nem substi
 
 O tempo de quadro é a duração de parede entre a entrada e a saída do método principal de renderização do cliente. Ele representa o tempo do ciclo observado pelo cliente, não uma medição isolada de uso da GPU. Em configurações com llvmpipe, a renderização por software também consome CPU, portanto o tempo observado pode refletir a concorrência entre o jogo e o renderizador por software.
 
-A janela de renderização e as janelas de tick armazenam no máximo 1.200 amostras cada. As métricas são calculadas a partir dessas amostras recentes. A coleta de memória/CPU ocorre apenas quando o relatório é solicitado, reduzindo trabalho recorrente.
+A janela de renderização e as janelas de tick armazenam no máximo 1.200 amostras cada. As métricas são calculadas a partir dessas amostras recentes. A coleta de memória/CPU ocorre apenas quando o relatório é solicitado.
 
-`1% Low` não é o menor FPS instantâneo: é o inverso da média do frametime do 1% de quadros mais lentos. Com poucas amostras, esse indicador pode variar muito. P95 e P99 são percentis de frametime; valores menores são melhores.
+`1% Low` é o inverso da média do frametime dos 1% quadros mais lentos. Com poucas amostras, esse indicador pode variar bastante. P95 e P99 são percentis de frametime; valores menores são melhores.
 
-CPU e buffers nativos podem não estar disponíveis em todas as JVMs. Um valor `N/D` significa que a JVM não forneceu a métrica; não significa zero.
+A taxa de rejeição de frustum é a proporção de consultas `isVisible(Box)` que retornaram `false`, não a proporção de entidades ou chunks que não foram desenhados. O método pode ser chamado por diferentes sistemas do cliente. Não use esse valor isoladamente para estimar o custo total de renderização.
 
 ## Compilação e testes
 
@@ -68,4 +69,4 @@ O JAR remapeado fica em `build/libs/`.
 - Não exige Vulkan nem OpenGL 3.3+.
 - Não altera folhas, água, transparência, iluminação, partículas, entidades ou chunks.
 - Não realiza chamadas OpenGL em threads secundárias.
-- Não afirma ganhos de FPS: o Scheduler e o Cache ainda não estão ligados a otimizações de gameplay.
+- Não afirma ganhos de FPS: a telemetria de visibilidade apenas observa decisões vanilla.
