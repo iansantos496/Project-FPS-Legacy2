@@ -4,7 +4,7 @@ Mod de otimização para Minecraft Java **1.21.11**, Fabric e Java 21. O projeto
 
 ## Estado do projeto
 
-**Fase 1.1.0-dev — Core + Diagnostics + Scheduler + Cache + Visibility + Adaptive Chunk Dispatch + HUD + CSV Benchmark.**
+**Fase 1.2.0-dev — Core + Diagnostics + Scheduler + Cache + Visibility + Adaptive Chunk Dispatch + HUD + Detailed CSV Benchmark.**
 
 Implementado:
 
@@ -27,9 +27,9 @@ O HUD é opcional e fica oculto por padrão. Pressione **F7** para mostrar ou es
 
 ## Benchmark automático
 
-Pressione **F6** para iniciar ou cancelar um benchmark. A captura usa 10 segundos de aquecimento e 60 segundos de medição. Ao concluir, o mod grava um CSV local em `<pasta-do-jogo>/projectfpslegacy/benchmarks/`. O arquivo contém o resumo de FPS médio, 1% Low, frametime médio, P95/P99, pico de frametime, um snapshot de memória/CPU/ticks ao final e uma linha por quadro capturado.
+Pressione **F6** para iniciar ou cancelar um benchmark. A captura usa 10 segundos de aquecimento e 60 segundos de medição. Ao concluir, o mod grava um CSV local em `<pasta-do-jogo>/projectfpslegacy/benchmarks/`. O arquivo contém o resumo de FPS médio, 1% Low, frametime médio, P95/P99, pico de frametime, metadados técnicos do sistema, resolução do framebuffer, dimensão e posição em blocos, métricas de memória/CPU/ticks e snapshots dos perfis WorldRenderer, frustum e pipeline de chunks, além de uma linha por quadro capturado.
 
-A gravação usa um buffer fixo pré-alocado; cálculos de resumo e escrita em disco ocorrem em uma thread separada, fora do caminho de renderização. A capacidade é de 65.536 quadros; amostras excedentes são contabilizadas como descartadas. Nenhum dado é enviado para a internet.
+A gravação usa um buffer fixo pré-alocado; cálculos de resumo e escrita em disco ocorrem em uma thread separada, fora do caminho de renderização. A capacidade é de 65.536 quadros; amostras excedentes são contabilizadas como descartadas. Os metadados gravados ficam somente no CSV local; não incluem nome do mundo, nome do jogador, conta ou identificadores de rede. Nenhum dado é enviado para a internet.
 
 Para comparar execuções, mantenha o mesmo mundo, posição, distância de renderização, resolução, configurações gráficas e mods. O benchmark mede frametime de parede do ciclo do cliente; não mede isoladamente o tempo da GPU.
 

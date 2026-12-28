@@ -7,7 +7,6 @@ import com.iansantos.projectfpslegacy.diagnostics.MemorySnapshot;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.text.Text;
-import org.slf4j.Logger;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -52,6 +51,7 @@ public final class LegacyBenchmarkService {
     private volatile int secondsRemaining;
     private volatile String outputPath = "";
     private volatile String error = "";
+    private BenchmarkEnvironment environment;
 
     private long warmupEndNanos;
     private long measurementEndNanos;
@@ -91,6 +91,7 @@ public final class LegacyBenchmarkService {
         droppedFrames = 0;
         outputPath = "";
         error = "";
+        environment = BenchmarkEnvironment.capture(client);
         secondsRemaining = WARMUP_SECONDS;
         warmupEndNanos = System.nanoTime() + WARMUP_SECONDS * SECOND_NANOS;
         measurementEndNanos = 0L;
@@ -162,18 +163,26 @@ public final class LegacyBenchmarkService {
         long[] immutableSamples = Arrays.copyOf(frameSamples, sampleCount);
         int overflowCount = droppedFrames;
         Report report = DiagnosticsService.INSTANCE.createReport();
+        BenchmarkEnvironment capturedEnvironment = environment;
+        BenchmarkTelemetrySnapshot telemetry = BenchmarkTelemetrySnapshot.capture();
         state = BenchmarkStatus.State.SAVING;
         secondsRemaining = 0;
 
         try {
-            writerExecutor.execute(() -> writeReport(immutableSamples, overflowCount, report));
+            writerExecutor.execute(() -> writeReport(immutableSamples, overflowCount, report, capturedEnvironment, telemetry));
         } catch (RejectedExecutionException exception) {
             error = "Executor de gravação encerrado";
             state = BenchmarkStatus.State.FAILED;
         }
     }
 
-    private void writeReport(long[] samples, int overflowCount, Report diagnostics) {
+    private void writeReport(
+            long[] samples,
+            int overflowCount,
+            Report diagnostics,
+            BenchmarkEnvironment environment,
+            BenchmarkTelemetrySnapshot telemetry
+    ) {
         try {
             BenchmarkMath.Summary summary = BenchmarkMath.summarize(samples);
             MemorySnapshot memory = diagnostics.memory();
@@ -193,7 +202,20 @@ public final class LegacyBenchmarkService {
                     StandardOpenOption.CREATE_NEW,
                     StandardOpenOption.WRITE
             )) {
-                writeMetric(writer, "mod_version", "1.1.0-dev");
+                writeMetric(writer, "mod_version", "1.2.0-dev");
+                writeMetric(writer, "os_name", environment.operatingSystem());
+                writeMetric(writer, "os_version", environment.operatingSystemVersion());
+                writeMetric(writer, "architecture", environment.architecture());
+                writeMetric(writer, "java_version", environment.javaVersion());
+                writeMetric(writer, "java_vendor", environment.javaVendor());
+                writeMetric(writer, "available_processors", Integer.toString(environment.availableProcessors()));
+                writeMetric(writer, "max_heap_bytes", Long.toString(environment.maxHeapBytes()));
+                writeMetric(writer, "framebuffer_width", Integer.toString(environment.framebufferWidth()));
+                writeMetric(writer, "framebuffer_height", Integer.toString(environment.framebufferHeight()));
+                writeMetric(writer, "dimension", environment.dimension());
+                writeMetric(writer, "player_block_x", Integer.toString(environment.playerBlockX()));
+                writeMetric(writer, "player_block_y", Integer.toString(environment.playerBlockY()));
+                writeMetric(writer, "player_block_z", Integer.toString(environment.playerBlockZ()));
                 writeMetric(writer, "minecraft_version", "1.21.11");
                 writeMetric(writer, "warmup_seconds", Integer.toString(WARMUP_SECONDS));
                 writeMetric(writer, "measurement_seconds", Integer.toString(MEASUREMENT_SECONDS));
@@ -215,6 +237,50 @@ public final class LegacyBenchmarkService {
                         format(diagnostics.clientTickMetrics().averageMs()));
                 writeMetric(writer, "integrated_server_tick_average_ms_at_end",
                         format(diagnostics.serverTickMetrics().averageMs()));
+                writeMetric(writer, "world_render_profiling_enabled",
+                        Boolean.toString(telemetry.worldRender().enabled()));
+                writeMetric(writer, "world_render_recorded_frames",
+                        Integer.toString(telemetry.worldRender().recordedFrames()));
+                for (var metric : telemetry.worldRenderPhases()) {
+                    String prefix = "world_render_" + metric.phase().name().toLowerCase(Locale.ROOT);
+                    writeMetric(writer, prefix + "_active_frames", Integer.toString(metric.activeFrames()));
+                    writeMetric(writer, prefix + "_calls", Long.toString(metric.calls()));
+                    writeMetric(writer, prefix + "_average_active_ms", format(metric.averageActiveMs()));
+                    writeMetric(writer, prefix + "_p95_ms", format(metric.p95Ms()));
+                    writeMetric(writer, prefix + "_maximum_ms", format(metric.maximumMs()));
+                }
+
+                writeMetric(writer, "chunk_telemetry_enabled",
+                        Boolean.toString(telemetry.chunkPipeline().enabled()));
+                for (var metric : telemetry.chunkPhases()) {
+                    String prefix = "chunk_" + metric.phase().name().toLowerCase(Locale.ROOT);
+                    writeMetric(writer, prefix + "_calls", Long.toString(metric.calls()));
+                    writeMetric(writer, prefix + "_average_ms", format(metric.averageMs()));
+                    writeMetric(writer, prefix + "_maximum_ms", format(metric.maximumMs()));
+                }
+
+                writeMetric(writer, "visibility_telemetry_enabled",
+                        Boolean.toString(telemetry.visibility().enabled()));
+                var visibility = telemetry.visibilityMetrics();
+                writeMetric(writer, "visibility_sample_frames", Integer.toString(visibility.sampleCount()));
+                writeMetric(writer, "visibility_total_queries", Long.toString(visibility.totalQueries()));
+                writeMetric(writer, "visibility_total_visible", Long.toString(visibility.totalVisible()));
+                writeMetric(writer, "visibility_total_culled", Long.toString(visibility.totalCulled()));
+                writeMetric(writer, "visibility_culling_rate_percent", format(visibility.cullingRatePercent()));
+
+                var queue = telemetry.chunkQueue();
+                writeMetric(writer, "chunk_queue_available", Boolean.toString(queue.available()));
+                writeMetric(writer, "chunk_tasks_scheduled_at_end", Integer.toString(queue.scheduledTasks()));
+                writeMetric(writer, "chunk_uploads_waiting_at_end", Integer.toString(queue.chunksWaitingForUpload()));
+                writeMetric(writer, "chunk_free_buffers_at_end", Integer.toString(queue.freeBufferCount()));
+
+                var adaptive = telemetry.adaptive();
+                writeMetric(writer, "adaptive_dispatch_enabled", Boolean.toString(adaptive.enabled()));
+                writeMetric(writer, "adaptive_dispatch_workers_target", Integer.toString(adaptive.targetConcurrentTasks()));
+                writeMetric(writer, "adaptive_dispatch_workers_maximum", Integer.toString(adaptive.maximumWorkers()));
+                writeMetric(writer, "adaptive_dispatches_deferred", Long.toString(adaptive.deferredDispatches()));
+                writeMetric(writer, "adaptive_upload_pressure_at_end", Boolean.toString(adaptive.uploadPressure()));
+
                 writer.newLine();
                 writer.write("frame_index,frametime_ns,frametime_ms");
                 writer.newLine();
@@ -245,10 +311,22 @@ public final class LegacyBenchmarkService {
     }
 
     private static void writeMetric(BufferedWriter writer, String name, String value) throws IOException {
-        writer.write(name);
+        writeCsvField(writer, name);
         writer.write(',');
-        writer.write(value);
+        writeCsvField(writer, value);
         writer.newLine();
+    }
+
+    private static void writeCsvField(BufferedWriter writer, String value) throws IOException {
+        String safe = value == null ? "" : value;
+        if (safe.indexOf(',') >= 0 || safe.indexOf('"') >= 0
+                || safe.indexOf('\n') >= 0 || safe.indexOf('\r') >= 0) {
+            writer.write('"');
+            writer.write(safe.replace("\"", "\"\""));
+            writer.write('"');
+        } else {
+            writer.write(safe);
+        }
     }
 
     private static String format(double value) {
