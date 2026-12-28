@@ -4,7 +4,7 @@ Mod de otimização para Minecraft Java **1.21.11**, Fabric e Java 21. O projeto
 
 ## Estado do projeto
 
-**Fase 0.2.0-dev — Core + Diagnostics + Scheduler foundation.**
+**Fase 0.3.0-dev — Core + Diagnostics + Scheduler + Cache foundation.**
 
 Implementado:
 
@@ -17,10 +17,11 @@ Implementado:
 - Task Scheduler com um trabalhador configurado, criação preguiçosa da thread, prioridades HIGH/NORMAL/LOW e FIFO dentro de cada prioridade.
 - Limite explícito de 64 tarefas pendentes; a fila é protegida por semáforo para não crescer indefinidamente.
 - Cancelamento por `Future`, contadores de execução/falha/rejeição/cancelamento e tempo médio de execução.
-- Encerramento do Scheduler no evento de desligamento do cliente.
-- Comandos client-side para consultar métricas e estado do Scheduler.
+- Cache LRU sincronizado e limitado por quantidade de entradas.
+- Camada de computação assíncrona que compartilha cálculos simultâneos para a mesma chave e usa gerações para impedir que resultados antigos repovoem um cache limpo.
+- Testes automatizados JUnit para eviction LRU, cache hits, deduplicação de cálculos em andamento e invalidação de geração.
 
-**Importante:** o Scheduler é apenas infraestrutura nesta fase. Nenhuma tarefa de otimização do mundo, renderização ou gameplay é enviada a ele ainda. Portanto, esta versão não afirma ganhos de FPS.
+**Importante:** o Cache e o Scheduler são infraestrutura nesta fase. Nenhuma tarefa de otimização do mundo, renderização ou gameplay é enviada a eles ainda. Esta versão não afirma ganhos de FPS.
 
 ## Comandos
 
@@ -29,11 +30,11 @@ Implementado:
 - `/fpslegacy scheduler status` — mostra detalhes do Scheduler.
 - `/fpslegacy help` — mostra os comandos disponíveis.
 
-Os comandos são client-side e não precisam ser digitados no chat de um servidor remoto. Eles não enviam dados para servidores externos.
-
-## Regras obrigatórias para tarefas paralelas
+## Regras obrigatórias para tarefas paralelas e cache
 
 Tarefas em segundo plano devem receber apenas dados imutáveis capturados em uma thread segura. Elas não podem consultar nem modificar diretamente o mundo, entidades, blocos, estado do cliente ou objetos de renderização. Resultados precisam ser validados antes de serem aplicados na thread apropriada do Minecraft.
+
+As chaves de cache devem representar todos os dados que influenciam o resultado, incluindo a geração da sessão/mundo e revisões dos dados relevantes. Os valores armazenados devem ser compactos e imutáveis. A capacidade limita a quantidade de entradas, não estima bytes ocupados por cada objeto.
 
 Prioridades ordenam apenas as tarefas do próprio mod; não preemptam nem substituem a agenda interna do Minecraft. O limite de fila controla tarefas aguardando execução, não as tarefas já em andamento.
 
@@ -47,9 +48,9 @@ A janela de renderização e as janelas de tick armazenam no máximo 1.200 amost
 
 CPU e buffers nativos podem não estar disponíveis em todas as JVMs. Um valor `N/D` significa que a JVM não forneceu a métrica; não significa zero.
 
-## Compilação
+## Compilação e testes
 
-O workflow do GitHub Actions instala Java 21 e Gradle 9.2.1 e executa `gradle clean build`. O JAR remapeado é publicado como artefato da execução.
+O workflow do GitHub Actions instala Java 21 e Gradle 9.2.1 e executa `gradle clean build`, incluindo a suíte JUnit.
 
 Para compilar localmente, use Gradle 9.2.1 ou superior compatível com o plugin Loom 1.14 e execute:
 
@@ -67,4 +68,4 @@ O JAR remapeado fica em `build/libs/`.
 - Não exige Vulkan nem OpenGL 3.3+.
 - Não altera folhas, água, transparência, iluminação, partículas, entidades ou chunks.
 - Não realiza chamadas OpenGL em threads secundárias.
-- Não afirma ganhos de FPS: o Scheduler ainda não está integrado a tarefas de gameplay.
+- Não afirma ganhos de FPS: o Scheduler e o Cache ainda não estão ligados a otimizações de gameplay.
