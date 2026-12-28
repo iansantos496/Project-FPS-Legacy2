@@ -70,7 +70,7 @@ class LegacyHudSnapshotTest {
                 new BenchmarkStatus(BenchmarkStatus.State.RECORDING, 30, 0, 48, "", "")
         );
 
-        assertTrue(snapshot.lines().get(6).contains("PRESSÃO UPLOAD"));
+        assertTrue(snapshot.lines().get(6).contains("PRESSÃO DE UPLOAD"));
         assertTrue(snapshot.lines().get(7).contains("GRAVANDO"));
     }
 
